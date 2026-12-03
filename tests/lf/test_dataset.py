@@ -1,3 +1,9 @@
+import os
+import signal
+import subprocess
+import sys
+import time
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -98,3 +104,30 @@ def test_load_rejects_duplicate_keys(designs, tmp_path):
     (tmp_path / "shard_0001.parquet").write_bytes((tmp_path / "shard_0000.parquet").read_bytes())
     with pytest.raises(AssertionError, match="duplicate"):
         load_lf_dataset(tmp_path)
+
+
+def _group(pgid):
+    out = subprocess.run(["pgrep", "-g", str(pgid)], capture_output=True, text=True).stdout.split()
+    return [int(p) for p in out]
+
+
+def test_sigterm_kills_workers(tmp_path):
+    # own session => own process group: only this run's processes are inspected/killed
+    p = subprocess.Popen([sys.executable, "scripts/build_lf_dataset.py", "--n-designs", "40", "--transition",
+                          "tripped", "--workers", "2", "--shard-size", "40", "--out", str(tmp_path)],
+                         start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(4)
+        assert len(_group(p.pid)) >= 3, "workers not up yet"
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=10)
+        for _ in range(100):
+            if not _group(p.pid):
+                break
+            time.sleep(0.1)
+        assert _group(p.pid) == []
+    finally:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass

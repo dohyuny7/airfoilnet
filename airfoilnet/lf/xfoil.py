@@ -6,8 +6,10 @@ in a fresh process (max MAX_RESTARTS per call). Tripped mode trips the suction s
 pressure side at x/c=0.05 (a trip upstream of the stagnation point does nothing).
 """
 import logging
+import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -19,6 +21,10 @@ from airfoilnet.tools import xfoil_path
 log = logging.getLogger(__name__)
 COLS = ["alpha", "cl", "cd", "cdp", "cm", "xtr_top", "xtr_bot", "converged", "suspect"]
 MAX_RESTARTS = 3
+# Hang watchdog (measured on 40 designs x 2 modes: normal processes <= 0.9 MB of stdout and <= 9.3 s under 8-way
+# load; hung ones print ~23 MB/s of "TRCHEK2" lines and reach 30 MB in ~1.3 s).
+MAX_LOG_BYTES = 10_000_000
+POLL_S = 0.05
 TRIP_SUCTION, TRIP_PRESSURE, TRIP_TOL = 0.01, 0.05, 0.005
 # flag_unsmooth thresholds on |leave-one-out quadratic residual| (see report for calibration)
 SMOOTH_CL, SMOOTH_CM = 0.04, 0.01
@@ -59,13 +65,19 @@ def _run_once(d, k, coords_ok, alphas, trips, re, mach, ncrit, max_iter, timeout
     """One XFOIL process over `alphas`. Returns (rows by alpha, timed_out). Stdout goes to a file, not memory."""
     (d / f"in{k}.txt").write_text(_script(re, alphas, trips, mach, ncrit, max_iter, f"polar{k}.txt"))
     timed_out = False
-    try:
-        with open(d / f"in{k}.txt") as fin, open(d / f"out{k}.txt", "wb") as fout:
-            # subprocess.run kills the child on timeout
-            subprocess.run([str(xfoil_path())], stdin=fin, stdout=fout, stderr=subprocess.STDOUT, cwd=d,
-                           timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        timed_out = True
+    with open(d / f"in{k}.txt") as fin, open(d / f"out{k}.txt", "wb") as fout:
+        p = subprocess.Popen([str(xfoil_path())], stdin=fin, stdout=fout, stderr=subprocess.STDOUT, cwd=d)
+        try:
+            t0 = time.monotonic()
+            while p.poll() is None:
+                if time.monotonic() - t0 > timeout_s or os.fstat(fout.fileno()).st_size > MAX_LOG_BYTES:
+                    timed_out = True
+                    break
+                time.sleep(min(POLL_S, timeout_s))
+        finally:  # also on KeyboardInterrupt/SystemExit: never leave xfoil running
+            if p.poll() is None:
+                p.kill()
+            p.wait()
     rows = _read_polar(d / f"polar{k}.txt")
     found = {}
     for a in alphas:
@@ -123,7 +135,7 @@ def flag_unsmooth(df: pd.DataFrame) -> np.ndarray:
 
 
 def run_polar(coords: np.ndarray, re: float, alphas: np.ndarray, transition: Literal["tripped", "free"],
-              mach: float = 0.15, ncrit: float = 9.0, max_iter: int = 200, timeout_s: float = 10.0) -> pd.DataFrame:
+              mach: float = 0.15, ncrit: float = 9.0, max_iter: int = 200, timeout_s: float = 30.0) -> pd.DataFrame:
     alphas = [float(a) for a in alphas]
     nan = np.nan
     got = {}

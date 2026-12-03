@@ -10,13 +10,16 @@ LOCK=data/raw/full_lf.lock
 mkdir -p data/raw
 mkdir "$LOCK" 2>/dev/null || { echo "already running (lock $LOCK exists; remove it only if no run is alive)"; exit 1; }
 trap 'rmdir "$LOCK"' EXIT
-trap 'pkill -P $$ 2>/dev/null; exit 143' TERM
-trap 'pkill -P $$ 2>/dev/null; exit 130' INT
+# Stop the whole tree: TERM the python child (it terminates its pool workers and their xfoils) and wait for it.
+stop() { [ -n "$CHILD" ] && kill -TERM "$CHILD" 2>/dev/null && wait "$CHILD" 2>/dev/null; exit "$1"; }
+trap 'stop 143' TERM
+trap 'stop 130' INT
+CHILD=
 echo $$ > data/raw/full_lf.pid
 N=10000
 PY=.venv/bin/python
-$PY scripts/build_lf_dataset.py --n-designs $N --transition tripped --out data/raw/lf_tripped & wait $!
+$PY scripts/build_lf_dataset.py --n-designs $N --transition tripped --out data/raw/lf_tripped & CHILD=$!; wait $CHILD
 mkdir -p data/raw/lf_free
 [ -f data/raw/lf_free/designs.npy ] || cp data/raw/lf_tripped/designs.npy data/raw/lf_free/
-$PY scripts/build_lf_dataset.py --n-designs $N --transition free --out data/raw/lf_free & wait $!
+$PY scripts/build_lf_dataset.py --n-designs $N --transition free --out data/raw/lf_free & CHILD=$!; wait $CHILD
 echo "FULL RUN DONE $(date)"

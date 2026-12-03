@@ -3,6 +3,7 @@ import json
 import logging
 import multiprocessing as mp
 import os
+import signal
 import time
 from pathlib import Path
 from typing import Literal
@@ -22,6 +23,16 @@ POLAR_COLS = ["cl", "cd", "cdp", "cm", "xtr_top", "xtr_bot"]
 def _re_values(design_id: int, n: int, seed: int) -> np.ndarray:
     rng = np.random.default_rng([seed, design_id])
     return 10 ** rng.uniform(np.log10(RE_RANGE[0]), np.log10(RE_RANGE[1]), n)
+
+
+def _die(signum, frame):
+    raise SystemExit(128 + signum)
+
+
+def _worker_init():
+    """Parent owns Ctrl-C; SIGTERM (pool.terminate) unwinds so run_polar's finally kills its xfoil child."""
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, _die)
 
 
 def _polar_task(args):
@@ -72,7 +83,8 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
     res = {i: _re_values(i, re_per_design, seed) for i in range(len(designs))}
     n_conv = n_susp = n_pol = 0
     secs = 0.0
-    pool = mp.Pool(workers) if workers > 1 else None
+    pool = mp.Pool(workers, _worker_init) if workers > 1 else None
+    old_term = signal.signal(signal.SIGTERM, _die)  # SIGTERM -> SystemExit -> the terminate() path below
     ok = False
     try:
         for s, start in enumerate(range(0, len(designs), shard_size)):
@@ -95,6 +107,7 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
                      100 * n_susp / (n_pol * len(alphas)), secs / n_pol)
         ok = True
     finally:
+        signal.signal(signal.SIGTERM, old_term)
         if pool:
             if ok:
                 pool.close()

@@ -112,3 +112,14 @@ def test_smoothness_clean_polars(name, transition, re):
     low = df.alpha <= 12
     assert not flag_unsmooth(df)[low.to_numpy()].any()
     print(name, transition, re, "flags >12 deg:", int(flag_unsmooth(df)[~low.to_numpy()].sum()))
+
+
+def test_watchdog_kills_hang_fast():
+    # same hanging case as test_partial_results_survive_hang; before the size watchdog this took ~timeout_s per
+    # hang (4.3 s with timeout_s=4, 10+ s at the old default) and recovered exactly these alphas
+    d = sample_designs(30, 1)[0]
+    t = time.time()
+    df = run_polar(cst_coords(d[:7], d[7:]), 4.18e6, np.arange(-4, 18.1, 1.0), "tripped", timeout_s=30)
+    assert time.time() - t < 3  # measured ~0.8 s; a full-timeout wait would be 30 s
+    assert list(df.alpha[df.converged]) == [*range(-4, 16), 17, 18]  # alpha=16 hung and was skipped
+    assert subprocess.run(["pgrep", "-x", "xfoil"], capture_output=True).returncode == 1
