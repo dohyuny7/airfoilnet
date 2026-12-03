@@ -23,7 +23,8 @@
 - Splits are by airfoil (`design_id`), never by point: train/val/test = 80/10/10, deterministic from seed 0.
 - Non-converged points are stored with `converged = False` and NaN coefficients, never dropped.
 - Raw data goes in `data/raw/` (git-ignored). Never commit datasets.
-- Every commit message ends with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Real commit times only; never backdate. Push after each task.
+- Commit messages carry no attribution lines. Real commit times only; never backdate.
+- **Never `git push`.** Commit locally only; the controller tells the user and gets their OK before any push.
 
 ## Review Focus
 
@@ -64,7 +65,7 @@ def test_missing_binary_raises(monkeypatch):
 - [ ] **Step 4: Implement** `airfoilnet/tools.py` and `pyproject.toml` (package `airfoilnet`, pytest config). `scripts/check_tools.py` prints both paths and versions.
 - [ ] **Step 5: Run** `pytest tests/test_tools.py -v` → PASS. Run `python scripts/check_tools.py`, which should print both binaries and SU2 v8.x.
 - [ ] **Step 6: README skeleton.** Problem / input / output, copied in substance from spec §1, plus a "Status: Phase 1" line.
-- [ ] **Step 7: Commit and push** `feat: project scaffold and toolchain setup`.
+- [ ] **Step 7: Commit (local only)** `feat: project scaffold and toolchain setup`.
 
 ### Task 2: CST geometry
 
@@ -89,7 +90,7 @@ Formula (spec-pinned): ψ = x, C(ψ) = ψ^0.5 (1−ψ)^1.0, S(ψ) = Σᵢ₌₀�
 - [ ] **Step 2: Run** `pytest tests/geometry/test_cst.py -v` → FAIL.
 - [ ] **Step 3: Implement** `cst.py`.
 - [ ] **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit and push** `feat: CST (Kulfan) airfoil geometry`.
+- [ ] **Step 5: Commit (local only)** `feat: CST (Kulfan) airfoil geometry`.
 
 ### Task 3: NACA and named airfoils
 
@@ -111,7 +112,7 @@ Formula (spec-pinned): ψ = x, C(ψ) = ψ^0.5 (1−ψ)^1.0, S(ψ) = Σᵢ₌₀�
   - `test_named_fit_error` (parametrized over `NAMED`): max |z_fit − z_true| at the original x stations < 1.5e-3 c (near-closed TEs differ from the fixed 0.0025 c gap by up to ~1.25e-3). If a fit misses this, record the actual error in the test and in `docs/setup.md`; don't raise the CST order (it is fixed at 6).
   - `test_unknown_name_raises`: `KeyError`.
 - [ ] **Step 3: Run** → FAIL. **Step 4: Implement.** **Step 5: Run** → PASS.
-- [ ] **Step 6: Commit and push** `feat: NACA generator and named reference airfoils`.
+- [ ] **Step 6: Commit (local only)** `feat: NACA generator and named reference airfoils`.
 
 ### Task 4: Design-space sampling and splits
 
@@ -134,7 +135,7 @@ Formula (spec-pinned): ψ = x, C(ψ) = ψ^0.5 (1−ψ)^1.0, S(ψ) = Σᵢ₌₀�
   - `test_named_airfoils_inside_bounds`: every named fit lies within `BOUNDS`.
   - `test_splits_by_design`: the proportions are within ±2% for 10,000 ids, and repeated calls are identical.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit and push** `feat: CST design-space sampler and airfoil-level splits`.
+- [ ] **Step 5: Commit (local only)** `feat: CST design-space sampler and airfoil-level splits`.
 
 ### Task 5: XFOIL runner
 
@@ -156,7 +157,7 @@ Approach: write the coordinates and a command script into a fresh `tempfile.Temp
   - `test_timeout_returns_unconverged`: `timeout_s=0.01`, so every row is `converged=False` and no exception is raised (Review Focus 1).
   - `test_bad_geometry_no_raise`: coordinates with a zigzag kink → returns a DataFrame and does not raise (Review Focus 4).
 - [ ] **Step 2: Run** `pytest tests/lf/test_xfoil.py -v` → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit and push** `feat: XFOIL polar runner with timeout and alpha matching`.
+- [ ] **Step 5: Commit (local only)** `feat: XFOIL polar runner with timeout and alpha matching`.
 
 ### Task 6: Parallel, resumable LF dataset builder
 
@@ -181,7 +182,7 @@ CLI: `python scripts/build_lf_dataset.py --n-designs 10000 --re-per-design 3 --t
   - `test_resume_no_duplicates`: build, delete one shard, build again, and the row count is still 16 with no duplicate (design_id, re, alpha) keys (Review Focus 5).
   - `test_tmp_shard_ignored`: a stray `shard_0000.parquet.tmp` is neither loaded nor treated as complete (Review Focus 5).
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Commit and push** `feat: parallel resumable LF dataset builder`.
+- [ ] **Step 5: Commit (local only)** `feat: parallel resumable LF dataset builder`.
 
 ### Task 7: Full LF run, report, Phase 1 review gate
 
@@ -213,4 +214,4 @@ CLI: `python scripts/build_lf_dataset.py --n-designs 10000 --re-per-design 3 --t
 
   Write it plainly, so the user can explain each point in an interview.
 - [ ] **Step 6: Update the README** status and numbers. Run the full suite with `pytest -v` → all PASS.
-- [ ] **Step 7: Commit and push** `docs: Phase 1 LF dataset report and review`. **Stop here for the user's Phase 1 sign-off** before Phase 2 planning.
+- [ ] **Step 7: Commit (local only)** `docs: Phase 1 LF dataset report and review`. **Stop here for the user's Phase 1 sign-off** before Phase 2 planning.
