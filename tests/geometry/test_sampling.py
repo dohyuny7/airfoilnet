@@ -41,3 +41,11 @@ def test_splits_by_design():
     assert np.array_equal(s, assign_splits(ids))
     for k, p in (("train", 0.8), ("val", 0.1), ("test", 0.1)):
         assert abs(np.mean(s == k) - p) < 0.02
+
+
+def test_splits_stable_across_subsets_and_order():
+    ids = np.arange(10_000)
+    s = assign_splits(ids)
+    assert np.array_equal(assign_splits(ids[::3]), s[::3])
+    perm = np.random.default_rng(1).permutation(ids)
+    assert np.array_equal(assign_splits(perm), s[perm])

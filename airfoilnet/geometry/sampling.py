@@ -61,8 +61,14 @@ def sample_designs(n: int, seed: int) -> np.ndarray:
 
 
 def assign_splits(design_ids: np.ndarray, seed: int = 0) -> np.ndarray:
-    """80/10/10 train/val/test, seeded permutation of the unique ids."""
-    ids = np.unique(design_ids)
-    r = np.random.default_rng(seed).permutation(len(ids)) / len(ids)
-    lab = np.where(r < 0.8, "train", np.where(r < 0.9, "val", "test"))
-    return lab[np.searchsorted(ids, design_ids)]
+    """80/10/10 train/val/test; each id's label depends only on (id, seed), so it is stable across subsets.
+
+    splitmix64 hash of the integer id; proportions are approximate, not exact.
+    """
+    with np.errstate(over="ignore"):
+        z = np.asarray(design_ids).astype(np.uint64) + (np.uint64(seed) + np.uint64(1)) * np.uint64(0x9E3779B97F4A7C15)
+        z = (z ^ (z >> np.uint64(30))) * np.uint64(0xBF58476D1CE4E5B9)
+        z = (z ^ (z >> np.uint64(27))) * np.uint64(0x94D049BB133111EB)
+        z = z ^ (z >> np.uint64(31))
+    r = (z >> np.uint64(11)).astype(float) / 2.0**53
+    return np.where(r < 0.8, "train", np.where(r < 0.9, "val", "test"))
