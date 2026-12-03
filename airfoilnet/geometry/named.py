@@ -14,8 +14,9 @@ def load_named(name: str) -> np.ndarray:
     if name not in NAMED:
         raise KeyError(name)
     if name.startswith("naca"):
-        return naca4(name[4:])
-    c = np.loadtxt(_DATA / f"{name}.dat", skiprows=1)  # Selig format, 1 header line
+        c = naca4(name[4:])
+    else:
+        c = np.loadtxt(_DATA / f"{name}.dat", skiprows=1)  # Selig format, 1 header line
     c = c - c[np.argmin(c[:, 0])]
     return c / c[:, 0].max()
 
