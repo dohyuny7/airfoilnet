@@ -12,3 +12,4 @@ runs/
 *.dat.bak
 .DS_Store
 .superpowers/
+*.egg-info/

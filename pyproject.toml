@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airfoilnet"
+version = "0.1.0"
+description = "Multi-fidelity airfoil aerodynamics: XFOIL + SU2 RANS"
+requires-python = ">=3.12"
+dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["airfoilnet"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
