@@ -1,6 +1,6 @@
 # airfoilnet: multi-fidelity airfoil aerodynamics
 
-**Status: Phase 1** (toolchain and XFOIL pipeline).
+**Status: Phase 1 code complete; full XFOIL dataset (tripped and free, 10,000 airfoils each) generating. No dataset numbers yet.** Review doc: [docs/reviews/phase1.md](docs/reviews/phase1.md).
 
 ## Problem
 RANS CFD is trustworthy but expensive; XFOIL is cheap but wrong near stall and on drag. Design needs thousands of evaluations. Can a model trained on many XFOIL runs plus a small number of RANS runs give RANS-level accuracy at XFOIL cost, and does that change which airfoil a designer picks?
