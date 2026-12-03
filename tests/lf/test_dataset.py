@@ -3,6 +3,7 @@ import signal
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -81,12 +82,11 @@ def test_worker_exception_gives_nan_rows(designs, tmp_path, monkeypatch):
     assert bad.design_id.nunique() == 1 and bad.re.nunique() == 1
 
 
+SCRIPT = str(Path(__file__).parents[2] / "scripts" / "build_lf_dataset.py")  # independent of the cwd
+
+
 def test_cli_runs_parallel(tmp_path):
-    import subprocess
-    import sys
-    from pathlib import Path
-    script = Path(__file__).parents[2] / "scripts" / "build_lf_dataset.py"
-    r = subprocess.run([sys.executable, str(script), "--n-designs", "2", "--re-per-design", "1", "--workers", "2",
+    r = subprocess.run([sys.executable, SCRIPT, "--n-designs", "2", "--re-per-design", "1", "--workers", "2",
                         "--transition", "free", "--alphas", "0", "4", "--out", str(tmp_path)],
                        capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
@@ -113,12 +113,15 @@ def _group(pgid):
 
 def test_sigterm_kills_workers(tmp_path):
     # own session => own process group: only this run's processes are inspected/killed
-    p = subprocess.Popen([sys.executable, "scripts/build_lf_dataset.py", "--n-designs", "40", "--transition",
+    p = subprocess.Popen([sys.executable, SCRIPT, "--n-designs", "40", "--transition",
                           "tripped", "--workers", "2", "--shard-size", "40", "--out", str(tmp_path)],
                          start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        time.sleep(4)
-        assert len(_group(p.pid)) >= 3, "workers not up yet"
+        for _ in range(100):  # wait up to 20 s for the parent + 2 workers to appear
+            if len(_group(p.pid)) >= 3:
+                break
+            time.sleep(0.2)
+        assert len(_group(p.pid)) >= 3, "workers not up"
         p.send_signal(signal.SIGTERM)
         p.wait(timeout=10)
         for _ in range(100):
@@ -131,3 +134,20 @@ def test_sigterm_kills_workers(tmp_path):
             os.killpg(p.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+
+
+def test_missing_xfoil_fails_before_any_shard(designs, tmp_path, monkeypatch):
+    def gone():
+        raise FileNotFoundError("xfoil")
+    monkeypatch.setattr(dataset, "xfoil_path", gone)
+    with pytest.raises(FileNotFoundError):
+        _build(designs, tmp_path)
+    assert not list(tmp_path.glob("shard_*"))
+
+
+def test_mostly_errored_shard_not_written(designs, tmp_path, monkeypatch):
+    from airfoilnet.lf import xfoil
+    monkeypatch.setattr(xfoil, "xfoil_path", lambda: tmp_path / "no_such_xfoil")  # Popen -> FileNotFoundError
+    with pytest.raises(RuntimeError, match="errored"):
+        _build(designs, tmp_path)
+    assert not list(tmp_path.glob("shard_*"))

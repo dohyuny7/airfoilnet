@@ -1,3 +1,4 @@
+import os
 import subprocess
 import tempfile
 import time
@@ -14,7 +15,28 @@ from airfoilnet.lf import xfoil
 from airfoilnet.lf.xfoil import flag_unsmooth, run_polar
 
 RE = 6e6
+
+
+def _my_xfoils():
+    """pids of xfoil processes descended from this test process (other runs' xfoils are ignored)."""
+    out = subprocess.run(["ps", "-axo", "pid=,ppid=,comm="], capture_output=True, text=True).stdout
+    kids, names = {}, {}
+    for ln in out.splitlines():
+        pid, ppid, comm = ln.split(None, 2)
+        kids.setdefault(int(ppid), []).append(int(pid))
+        names[int(pid)] = os.path.basename(comm)
+    todo, found = [os.getpid()], []
+    while todo:
+        for c in kids.get(todo.pop(), []):
+            todo.append(c)
+            if names[c] == "xfoil":
+                found.append(c)
+    return found
+
+
 FOIL = naca4("0012")
+# pilot_tripped design 9 at Re 5.84e6 (tripped, TRIP_PRESSURE 0.10): XFOIL hangs at alpha=6 (re-find with a spy on _run_once)
+HANG = (sample_designs(200, 0)[9], 5841598.679498247)
 
 
 def _one(alphas, transition="tripped", **kw):
@@ -50,7 +72,7 @@ def test_rows_match_request():
 def test_timeout_returns_unconverged():
     df = _one([0, 2], timeout_s=0.01)
     assert len(df) == 2 and not df.converged.any() and df.cl.isna().all()
-    assert subprocess.run(["pgrep", "-x", "xfoil"], capture_output=True).returncode == 1
+    assert _my_xfoils() == []
 
 
 def test_bad_geometry_no_raise():
@@ -63,14 +85,13 @@ def test_bad_geometry_no_raise():
 
 
 def test_partial_results_survive_hang():
-    # design 0 at Re 4.18e6 tripped: XFOIL loops forever near alpha=16
-    d = sample_designs(30, 1)[0]
+    d, re = HANG
     t = time.time()
-    df = run_polar(cst_coords(d[:7], d[7:]), 4.18e6, np.arange(-4, 18.1, 1.0), "tripped", timeout_s=4)
+    df = run_polar(cst_coords(d[:7], d[7:]), re, np.arange(-4, 18.1, 1.0), "tripped", timeout_s=4)
     assert time.time() - t < 4 * 4 + 5
     assert df.converged[(df.alpha >= 0) & (df.alpha <= 5)].all()
-    assert df.converged.sum() >= 20  # restart recovered points after the hung one
-    assert subprocess.run(["pgrep", "-x", "xfoil"], capture_output=True).returncode == 1
+    assert df.converged.sum() >= 18  # restart recovered points after the hung one
+    assert _my_xfoils() == []
 
 
 def test_failure_isolated():
@@ -82,11 +103,13 @@ def test_failure_isolated():
     assert {0.0, 2.0, 3.0, 4.0} <= set(got) and 30.0 not in got
 
 
-def test_trip_effective():
-    df = _one([-4, 0, 6, 7, 10])
+@pytest.mark.parametrize("name,re", [("naca0012", 6e6), ("naca4412", 3e6)])
+def test_trip_effective(name, re):
+    # alpha up to 16: the pressure-side trip must stay downstream of the stagnation point (xtr at the trip)
+    df = run_polar(load_named(name), re, np.array([-4, 0, 6, 7, 10, 13, 14, 15, 16.0]), "tripped")
     assert df.converged.all()
-    top = np.where(df.alpha >= 0, 0.01, 0.05)
-    bot = np.where(df.alpha >= 0, 0.05, 0.01)
+    top = np.where(df.alpha >= 0, 0.01, xfoil.TRIP_PRESSURE)
+    bot = np.where(df.alpha >= 0, xfoil.TRIP_PRESSURE, 0.01)
     assert (df.xtr_top <= top + 0.005).all() and (df.xtr_bot <= bot + 0.005).all()
     assert not df.suspect.any()
 
@@ -115,11 +138,18 @@ def test_smoothness_clean_polars(name, transition, re):
 
 
 def test_watchdog_kills_hang_fast():
-    # same hanging case as test_partial_results_survive_hang; before the size watchdog this took ~timeout_s per
-    # hang (4.3 s with timeout_s=4, 10+ s at the old default) and recovered exactly these alphas
-    d = sample_designs(30, 1)[0]
+    # before the log-size watchdog each hang cost the full timeout_s (30 s by default)
+    d, re = HANG
     t = time.time()
-    df = run_polar(cst_coords(d[:7], d[7:]), 4.18e6, np.arange(-4, 18.1, 1.0), "tripped", timeout_s=30)
-    assert time.time() - t < 3  # measured ~0.8 s; a full-timeout wait would be 30 s
-    assert list(df.alpha[df.converged]) == [*range(-4, 16), 17, 18]  # alpha=16 hung and was skipped
-    assert subprocess.run(["pgrep", "-x", "xfoil"], capture_output=True).returncode == 1
+    df = run_polar(cst_coords(d[:7], d[7:]), re, np.arange(-4, 18.1, 1.0), "tripped", timeout_s=30)
+    # measured ~7 s idle (one hang killed by size + restarts); a single full-timeout wait alone would be 30 s
+    assert time.time() - t < 25
+    assert set(range(-4, 6)) | set(range(7, 18)) == set(df.alpha[df.converged])  # 6 hung (skipped), 18 unconverged
+    assert _my_xfoils() == []
+
+
+def test_read_polar_skips_malformed_line(tmp_path):
+    row = "  %.1f  0.1  0.01  0.005  -0.02  0.01  0.05  100.0  100.0"
+    p = tmp_path / "polar.txt"
+    p.write_text("\n".join(["hdr"] * 12 + [row % 0, "garbage line", row % 1, "  2.0  0."]))
+    assert list(xfoil._read_polar(p)[:, 0]) == [0.0, 1.0]

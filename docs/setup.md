@@ -55,7 +55,7 @@ meson setup build --prefix=$HOME/opt/su2 -Dwith-mpi=enabled -Denable-pywrapper=f
 ninja -C build -j10 install
 ```
 Check: `~/opt/su2/bin/SU2_CFD --help` prints `SU2 v8.6.0 "Harrier"`. Then `python scripts/check_tools.py` and `pytest`.
-Run in parallel with `mpirun -n N ~/opt/su2/bin/SU2_CFD case.cfg`.
+Run in parallel with `mpirun -n N ~/opt/su2/bin/SU2_CFD case.cfg` (unverified: not yet tried on this machine).
 
 ## Named airfoil coordinates (`data/airfoils/`)
 `sd7037.dat` is the UIUC Airfoil Coordinates Database file, copied unchanged from the aerosandbox 4.2.10 wheel (`aerosandbox-4.2.10-py3-none-any.whl`, path `aerosandbox/geometry/airfoil/airfoil_database/sd7037.dat`); m-selig.ae.illinois.edu was unreachable on 2026-12-02. aerosandbox is not installed or a dependency.

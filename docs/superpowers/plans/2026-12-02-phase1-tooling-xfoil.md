@@ -20,6 +20,7 @@
 - CST: Kulfan, class function N1 = 0.5, N2 = 1.0, Bernstein order 6 → 7 upper + 7 lower coefficients (14 total). Fixed trailing-edge thickness Δz_TE = 0.0025 c (split ±0.00125 c).
 - Valid designs: max t/c in [0.08, 0.18]; upper surface strictly above lower for 0 < x < 1.
 - XFOIL transition: `tripped` = forced at x/c = 0.01 both surfaces (Stage 1); `free` = natural, Ncrit = 9 (Stage 2).
+  - Amendment 2026-12-03: tripped = suction side at x/c = 0.01, pressure side at x/c = 0.10 (sides chosen by sign of alpha). A pressure-side trip at 0.01 or 0.05 ends up ahead of the stagnation point at alpha >= 13 and does nothing; 0.10 chosen by a 30-design study (see final-fix-report.md). XFOIL hang handling: 30 s backstop timeout plus a 10 MB stdout-log watchdog (hung processes spew ~23 MB/s), instead of the 60 s timeout above.
 - Splits are by airfoil (`design_id`), never by point: train/val/test = 80/10/10, deterministic from seed 0.
 - Non-converged points are stored with `converged = False` and NaN coefficients, never dropped.
 - Raw data goes in `data/raw/` (git-ignored). Never commit datasets.

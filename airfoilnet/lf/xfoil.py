@@ -3,7 +3,7 @@
 Each sweep (alpha >= 0 upward, alpha < 0 downward) runs in its own XFOIL process so every sweep starts
 from a clean boundary-layer state. A hung or failed point is skipped and the rest of that sweep is re-run
 in a fresh process (max MAX_RESTARTS per call). Tripped mode trips the suction side at x/c=0.01 and the
-pressure side at x/c=0.05 (a trip upstream of the stagnation point does nothing).
+pressure side at x/c=TRIP_PRESSURE (a trip upstream of the stagnation point does nothing).
 """
 import logging
 import os
@@ -25,7 +25,9 @@ MAX_RESTARTS = 3
 # load; hung ones print ~23 MB/s of "TRCHEK2" lines and reach 30 MB in ~1.3 s).
 MAX_LOG_BYTES = 10_000_000
 POLL_S = 0.05
-TRIP_SUCTION, TRIP_PRESSURE, TRIP_TOL = 0.01, 0.05, 0.005
+# Pressure-side trip 0.10 (was 0.05): at alpha >= 13 the stagnation point moves aft of 0.05 and the trip became
+# ineffective (xtr_bot -> 1). Chosen by a 30-design x {0.05,0.10,0.15,0.20} study; see final-fix-report.md.
+TRIP_SUCTION, TRIP_PRESSURE, TRIP_TOL = 0.01, 0.10, 0.005
 # flag_unsmooth thresholds on |leave-one-out quadratic residual| (see report for calibration)
 SMOOTH_CL, SMOOTH_CM = 0.04, 0.01
 SMOOTH_CD_ABS, SMOOTH_CD_REL = 0.0004, 0.10
@@ -47,11 +49,16 @@ def _script(re, alphas, trips, mach, ncrit, max_iter, polar):
 
 
 def _read_polar(path):
-    lines = path.read_text().splitlines()[12:] if path.exists() else []
-    try:
-        return np.array([[float(x) for x in ln.split()] for ln in lines if ln.strip()]).reshape(-1, 9)
-    except ValueError:  # truncated last line after a kill
-        return np.empty((0, 9))
+    """Parse polar rows line by line; a malformed (e.g. kill-truncated) line is skipped, not fatal."""
+    rows = []
+    for ln in (path.read_text().splitlines()[12:] if path.exists() else []):
+        try:
+            r = [float(x) for x in ln.split()]
+        except ValueError:
+            continue
+        if len(r) == 9:
+            rows.append(r)
+    return np.array(rows).reshape(-1, 9)
 
 
 def _tail(path, n=20):
@@ -136,9 +143,10 @@ def flag_unsmooth(df: pd.DataFrame) -> np.ndarray:
 
 def run_polar(coords: np.ndarray, re: float, alphas: np.ndarray, transition: Literal["tripped", "free"],
               mach: float = 0.15, ncrit: float = 9.0, max_iter: int = 200, timeout_s: float = 30.0) -> pd.DataFrame:
+    """One row per alpha. `df.attrs["errored"]` is True when the run itself failed with an OSError."""
     alphas = [float(a) for a in alphas]
     nan = np.nan
-    got = {}
+    got, errored = {}, False
     try:
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
@@ -151,7 +159,8 @@ def run_polar(coords: np.ndarray, re: float, alphas: np.ndarray, transition: Lit
                 if sweep:
                     got.update(_sweep(d, sweep, upward, budget, **dict(kw)))
     except OSError as e:
-        log.debug("xfoil run failed: %r", e)
+        errored = True  # environment problem (missing binary, EAGAIN, disk), not non-convergence
+        log.warning("xfoil run failed (polar recorded as unconverged): %r", e)
     out = []
     for a in alphas:
         r = got.get(a)
@@ -163,4 +172,5 @@ def run_polar(coords: np.ndarray, re: float, alphas: np.ndarray, transition: Lit
         bot = np.where(df.alpha >= 0, TRIP_PRESSURE, TRIP_SUCTION)
         df["suspect"] = ((df.xtr_top > top + TRIP_TOL) | (df.xtr_bot > bot + TRIP_TOL)).to_numpy()
     df["suspect"] |= flag_unsmooth(df)
+    df.attrs["errored"] = errored  # True: the run itself failed (OSError), not just XFOIL non-convergence
     return df

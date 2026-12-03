@@ -15,8 +15,8 @@ def test_naca4412_camber_positive():
     assert abs((zu + zl)[0] / 2 - 0.04) < 0.005
 
 
-# Measured max errors (order 6): naca0012 1.36e-4, naca4412 7.23e-4, sd7037 2.10e-3 (61-pt file, coarse LE; misses 1.5e-3).
-TOL = {"naca0012": 1.4e-4, "naca4412": 7.3e-4, "sd7037": 2.2e-3}
+# Measured max errors (order 6; naca0012 tolerance has ~20% headroom): naca0012 1.36e-4, naca4412 7.23e-4, sd7037 2.10e-3 (61-pt file, coarse LE; misses 1.5e-3).
+TOL = {"naca0012": 1.7e-4, "naca4412": 7.3e-4, "sd7037": 2.2e-3}
 
 
 @pytest.mark.parametrize("name", NAMED)

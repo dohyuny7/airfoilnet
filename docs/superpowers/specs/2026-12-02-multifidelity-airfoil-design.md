@@ -77,9 +77,11 @@ Solver: **SU2** (chosen by user) over OpenFOAM as main solver — external-aero 
 - **Stage 2 — transitional (main dataset).** Once Langtry-Menter (γ-Reθ) RANS in SU2 runs reliably on the verified pipeline, the main HF dataset is generated with it, and LF is XFOIL with free transition (Ncrit = 9 default). This is the realistic setting designers actually use and lets the design demo reward laminar flow. Validate the transitional setup against free-transition wind-tunnel data (S809 Delft, NACA 4412) and redo a mesh study with the streamwise refinement transition needs.
 - **Gate between stages:** transitional RANS must converge on ≥ ~90% of a pilot set (~50 cases) with credible validation. If not, fall back to Stage 1 for the whole project and state it as a limitation.
 - The method comparison (§7.6) and design demo (§7.7) run on whichever stage passes; the fully turbulent dataset is kept and may be reported as a secondary result.
+- Amendment 2026-12-03: XFOIL tripped mode trips the suction side at x/c = 0.01 and the pressure side at x/c = 0.10 (sides chosen by sign of alpha), not 0.01 on both. At alpha >= 13 the stagnation point moves aft of 0.05, so a pressure-side trip there has no effect; 0.10 was chosen by a 30-design study.
 
 ### 7.3 Low fidelity: XFOIL
 - Viscous mode. Tripped at x/c ≈ 0.01 in Stage 1; free transition in Stage 2 (see §7.2a).
+- Amendment 2026-12-03: XFOIL hang handling is a 30 s backstop timeout plus a 10 MB stdout-log watchdog (hung processes print ~23 MB/s of TRCHEK2 lines), instead of a 60 s timeout; each alpha sweep runs in its own process and a hung point is skipped and the sweep restarted (max 3 restarts).
 - Target 100k–1M cases. Convergence rate and failure modes logged.
 
 ### 7.4 High fidelity: SU2 RANS
