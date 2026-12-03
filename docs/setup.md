@@ -56,3 +56,9 @@ ninja -C build -j10 install
 ```
 Check: `~/opt/su2/bin/SU2_CFD --help` prints `SU2 v8.6.0 "Harrier"`. Then `python scripts/check_tools.py` and `pytest`.
 Run in parallel with `mpirun -n N ~/opt/su2/bin/SU2_CFD case.cfg`.
+
+## Named airfoil coordinates (`data/airfoils/`)
+`sd7037.dat` is the UIUC Airfoil Coordinates Database file, copied unchanged from the aerosandbox 4.2.10 wheel (`aerosandbox-4.2.10-py3-none-any.whl`, path `aerosandbox/geometry/airfoil/airfoil_database/sd7037.dat`); m-selig.ae.illinois.edu was unreachable on 2026-12-02. aerosandbox is not installed or a dependency.
+S809 deferred to Phase 2 (not in aerosandbox 4.2.10; UIUC unreachable 2026-12-02).
+`load_named` translates the LE point to (0,0) and scales chord to 1 (no rotation). Max CST-6 fit error at the file's x stations: naca0012 1.4e-4, naca4412 5.9e-4, sd7037 3.1e-3 (exceeds the 1.5e-3 target: the file's TE sits 0.1 deg off the LE-TE axis and its LE is coarse; order kept at 6).
+`naca4` applies thickness vertically (not normal to the camber line) to keep x monotone near the LE.
