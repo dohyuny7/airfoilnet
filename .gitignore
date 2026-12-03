@@ -11,3 +11,4 @@ runs/
 *.vtk
 *.dat.bak
 .DS_Store
+.superpowers/
