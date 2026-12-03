@@ -1,4 +1,5 @@
 """Parallel, resumable low-fidelity (XFOIL) dataset builder. One parquet shard per block of design ids."""
+import json
 import logging
 import multiprocessing as mp
 import os
@@ -58,10 +59,21 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     alphas = np.asarray(alphas, float)
+    meta = {"seed": seed, "shard_size": shard_size, "transition": transition, "re_per_design": re_per_design,
+            "alphas": alphas.tolist(), "n_designs": len(designs)}
+    mf = out_dir / "meta.json"
+    if mf.exists():
+        old = json.loads(mf.read_text())
+        if old != meta:
+            raise ValueError(f"{mf} does not match this run (resume needs identical parameters): "
+                             f"existing={old} requested={meta}")
+    else:
+        mf.write_text(json.dumps(meta))
     res = {i: _re_values(i, re_per_design, seed) for i in range(len(designs))}
     n_conv = n_susp = n_pol = 0
     secs = 0.0
     pool = mp.Pool(workers) if workers > 1 else None
+    ok = False
     try:
         for s, start in enumerate(range(0, len(designs), shard_size)):
             final = out_dir / f"shard_{s:04d}.parquet"
@@ -81,12 +93,18 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
             log.info("shard %d done: designs %d-%d | convergence %.1f%% | suspect %.1f%% | %.1f s/polar",
                      s, ids[0], ids[-1], 100 * n_conv / (n_pol * len(alphas)),
                      100 * n_susp / (n_pol * len(alphas)), secs / n_pol)
+        ok = True
     finally:
         if pool:
-            pool.close()
+            if ok:
+                pool.close()
+            else:  # Ctrl-C / error: don't wait for queued tasks
+                pool.terminate()
             pool.join()
 
 
 def load_lf_dataset(out_dir: Path) -> pd.DataFrame:
     files = sorted(Path(out_dir).glob("shard_*.parquet"))  # *.parquet.tmp does not match
-    return pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    assert not df.duplicated(["design_id", "re", "alpha"]).any(), "duplicate (design_id, re, alpha) keys"
+    return df

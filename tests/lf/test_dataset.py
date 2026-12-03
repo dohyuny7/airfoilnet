@@ -73,3 +73,28 @@ def test_worker_exception_gives_nan_rows(designs, tmp_path, monkeypatch):
     bad = df[df.cl.isna()]
     assert len(bad) == 2 and not bad.converged.any() and not bad.suspect.any()
     assert bad.design_id.nunique() == 1 and bad.re.nunique() == 1
+
+
+def test_cli_runs_parallel(tmp_path):
+    import subprocess
+    import sys
+    from pathlib import Path
+    script = Path(__file__).parents[2] / "scripts" / "build_lf_dataset.py"
+    r = subprocess.run([sys.executable, str(script), "--n-designs", "2", "--re-per-design", "1", "--workers", "2",
+                        "--transition", "free", "--alphas", "0", "4", "--out", str(tmp_path)],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr[-2000:]
+    assert len(load_lf_dataset(tmp_path)) == 4
+
+
+def test_resume_param_mismatch_raises(designs, tmp_path):
+    _build(designs, tmp_path)
+    with pytest.raises(ValueError, match="does not match"):
+        build_lf_dataset(designs, 2, ALPHAS, "free", tmp_path, workers=1, seed=1, shard_size=2)
+
+
+def test_load_rejects_duplicate_keys(designs, tmp_path):
+    _build(designs, tmp_path)
+    (tmp_path / "shard_0001.parquet").write_bytes((tmp_path / "shard_0000.parquet").read_bytes())
+    with pytest.raises(AssertionError, match="duplicate"):
+        load_lf_dataset(tmp_path)
