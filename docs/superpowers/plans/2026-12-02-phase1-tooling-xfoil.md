@@ -6,7 +6,7 @@
 
 **Architecture:** One Python package `airfoilnet` with a `geometry` subpackage (CST, NACA, named airfoils, design-space sampling) and an `lf` subpackage (XFOIL subprocess runner, parallel dataset builder writing Parquet shards). Scripts in `scripts/` are thin CLIs over the package. Later phases add `hf/` (SU2) and `models/`.
 
-**Tech Stack:** Python 3.12, NumPy, SciPy (`scipy.stats.qmc`), pandas + pyarrow, matplotlib, pytest; XFOIL 6.99; SU2 ≥ 8.0 (installed and smoke-tested only in this phase).
+**Tech Stack:** Python 3.12 (user's existing Homebrew install, in `.venv`), NumPy, SciPy (`scipy.stats.qmc`), pandas + pyarrow, matplotlib, pytest; XFOIL 6.99; SU2 ≥ 8.0 (installed and smoke-tested only in this phase).
 
 **Spec:** `docs/superpowers/specs/2026-12-02-multifidelity-airfoil-design.md`
 
@@ -39,12 +39,12 @@
 ### Task 1: Project scaffold and toolchain
 
 **Files:**
-- Create: `pyproject.toml`, `environment.yml`, `airfoilnet/__init__.py`, `airfoilnet/tools.py`, `docs/setup.md`, `scripts/check_tools.py`, `tests/test_tools.py`, `README.md`
+- Create: `pyproject.toml`, `airfoilnet/__init__.py`, `airfoilnet/tools.py`, `docs/setup.md`, `scripts/check_tools.py`, `tests/test_tools.py`, `README.md`
 
 **Interfaces:**
 - Produces: `airfoilnet.tools.xfoil_path() -> pathlib.Path` and `airfoilnet.tools.su2_path() -> pathlib.Path` in `airfoilnet/tools.py`, which resolve the binaries (env vars `AIRFOILNET_XFOIL` / `AIRFOILNET_SU2` override PATH) and raise `FileNotFoundError` with an install hint if they're missing.
 
-- [ ] **Step 1: Install the toolchain.** Preferred route: a conda-forge environment (`environment.yml`: python=3.12, numpy, scipy, pandas, pyarrow, matplotlib, pytest, plus `xfoil` and `su2` if conda-forge has osx-arm64 builds). If either is missing for osx-arm64, build it from source: XFOIL 6.99 with `gfortran` from Homebrew `gcc` (plotting library stubbed or built against XQuartz), and SU2 ≥ 8.0 via `meson`/`ninja` with Homebrew `open-mpi`. Downloading source tarballs needs the user's OK. Record the exact route, versions and commands in `docs/setup.md`.
+- [ ] **Step 1: Install the toolchain.** Use the user's existing Homebrew Python 3.12 (`/opt/homebrew/bin/python3.12`) — do NOT install conda or any other Python. Create `.venv` with it and `pip install -e .[dev]` (numpy, scipy, pandas, pyarrow, matplotlib, pytest). Build XFOIL 6.99 from the official MIT source tarball with `gfortran` from Homebrew `gcc` (plotting library stubbed or built against XQuartz), and SU2 ≥ 8.0 from its GitHub release source via its `meson.py`/`ninja` build with Homebrew `open-mpi` and Python wrapper disabled. Install binaries under `~/opt/` (outside the repo). User has approved these downloads/installs. Record the exact commands and versions in `docs/setup.md`. `environment.yml` is not created.
 - [ ] **Step 2: Write the failing test** `tests/test_tools.py`:
 
 ```python
