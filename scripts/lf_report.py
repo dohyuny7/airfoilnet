@@ -65,11 +65,11 @@ def named_polars(alphas, out):
         for m, ls in zip(MODES, ("-", "--")):
             p = run_polar(load_named(name), 3e6, alphas, m)
             axs[0].plot(p.alpha, p.cl, ls, color=col, label=f"{name} {m}")
-            axs[1].plot(p.cd, p.cl, ls, color=col)
-            q = p[p.converged & p.alpha.between(0, 6)]
+            axs[1].plot(p.cd * 1e4, p.cl, ls, color=col)
+            q = p[p.converged & ~p.suspect & p.alpha.between(0, 6)]
             slopes[(name, m)] = np.polyfit(q.alpha, q.cl, 1)[0] if len(q) > 2 else np.nan
     axs[0].set(xlabel="alpha (deg)", ylabel="Cl")
-    axs[1].set(xlabel="Cd", ylabel="Cl")
+    axs[1].set(xlabel="Cd (counts)", ylabel="Cl")
     axs[0].legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(out / "named_polars.png", dpi=130)
@@ -78,7 +78,7 @@ def named_polars(alphas, out):
 
 
 def cd_difference(dfs, out, seed=0):
-    t, f = (dfs[m].set_index(["design_id", "re", "alpha"]) for m in MODES)
+    t, f = (dfs[m][dfs[m].converged & ~dfs[m].suspect].set_index(["design_id", "re", "alpha"]) for m in MODES)
     both = t.cd.dropna().index.intersection(f.cd.dropna().index)
     keys = both.droplevel("alpha").unique()
     rng = np.random.default_rng(seed)
@@ -87,10 +87,10 @@ def cd_difference(dfs, out, seed=0):
         k = keys[i]
         idx = [j for j in both if j[:2] == k]
         a = np.array([j[2] for j in idx])
-        ax.plot(a, f.cd.loc[idx].to_numpy() - t.cd.loc[idx].to_numpy(), marker="o", ms=3,
+        ax.plot(a, 1e4 * (f.cd.loc[idx].to_numpy() - t.cd.loc[idx].to_numpy()), marker="o", ms=3,
                 label=f"design {k[0]}, Re {k[1]:.1e}")
     ax.axhline(0, color="k", lw=0.5)
-    ax.set(xlabel="alpha (deg)", ylabel="Cd(free) - Cd(tripped)")
+    ax.set(xlabel="alpha (deg)", ylabel="Cd(free) - Cd(tripped) (counts)")
     ax.legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(out / "cd_free_minus_tripped.png", dpi=130)
@@ -103,14 +103,19 @@ def free_examples(d, out, seed=0):
     keys = g[g].index.to_numpy()
     rng = np.random.default_rng(seed)
     pick = keys[rng.choice(len(keys), min(4, len(keys)), replace=False)] if len(keys) else []
-    fig, axs = plt.subplots(2, 2, figsize=(9, 7))
-    for ax, (i, re) in zip(axs.flat, pick):
+    fig, axs = plt.subplots(len(pick), 4, figsize=(15, 3 * len(pick)), squeeze=False)
+    for row, (i, re) in zip(axs, pick):
         p = d[(d.design_id == i) & (d.re == re)].sort_values("alpha")
-        ax.plot(p.alpha, p.cl, "-o", ms=3)
-        s = p[p.suspect]
-        ax.plot(s.alpha, s.cl, "o", mfc="none", mec="r", ms=10, label="suspect")
-        ax.set(title=f"free: design {i}, Re {re:.2e}", xlabel="alpha (deg)", ylabel="Cl")
-        ax.legend(fontsize=7)
+        sp = p[p.suspect]
+        for ax, (cols, lab) in zip(row, ((["cl"], "Cl"), (["cd"], "Cd (counts)"), (["cm"], "Cm"),
+                                         (["xtr_top", "xtr_bot"], "x_tr/c (top, bot)"))):
+            for c in cols:
+                k = 1e4 if c == "cd" else 1
+                ax.plot(p.alpha, p[c] * k, "-o", ms=3, label=c)
+                ax.plot(sp.alpha, sp[c] * k, "o", mfc="none", mec="r", ms=10)
+            ax.set(xlabel="alpha (deg)", ylabel=lab)
+        row[0].set_title(f"free: design {i}, Re {re:.2e}", fontsize=8, loc="left")
+        row[3].legend(fontsize=7)
     fig.tight_layout()
     fig.savefig(out / "free_suspect_examples.png", dpi=130)
     plt.close(fig)
@@ -127,11 +132,13 @@ def main():
     cd_difference(dfs, out)
     free_examples(dfs["free"], out)
     slopes = named_polars(alphas, out)
-    print(f"{'mode':8} {'points':>9} {'conv %':>7} {'conv% a<=12':>11} {'suspect %':>9}  designs per split")
+    print(f"{'mode':8} {'points':>9} {'conv %':>7} {'conv% a<=12':>11} {'suspect % (of conv)':>19} "
+          f"{'usable %':>8}  designs per split")
     for m, d in dfs.items():
         sp = d.drop_duplicates("design_id").split.value_counts().to_dict()
-        print(f"{m:8} {len(d):9d} {100*d.converged.mean():7.1f} {100*d[d.alpha <= 12].converged.mean():11.1f} "
-              f"{100*d.suspect.mean():9.1f}  {sp}")
+        c = d.converged
+        print(f"{m:8} {len(d):9d} {100*c.mean():7.1f} {100*d[d.alpha <= 12].converged.mean():11.1f} "
+              f"{100*d.suspect[c].mean():19.1f} {100*(c & ~d.suspect).mean():8.1f}  {sp}")
     print("named-airfoil Cl-alpha slope, 0..6 deg, Re=3e6 (per deg):")
     for (n, m), s in slopes.items():
         print(f"  {n:9} {m:8} {s:.4f}")
