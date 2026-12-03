@@ -102,6 +102,8 @@ def free_examples(d, out, seed=0):
     g = d.groupby(["design_id", "re"]).suspect.any()
     keys = g[g].index.to_numpy()
     rng = np.random.default_rng(seed)
+    if not len(keys):
+        return
     pick = keys[rng.choice(len(keys), min(4, len(keys)), replace=False)] if len(keys) else []
     fig, axs = plt.subplots(len(pick), 4, figsize=(15, 3 * len(pick)), squeeze=False)
     for row, (i, re) in zip(axs, pick):
