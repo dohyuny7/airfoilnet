@@ -1,0 +1,68 @@
+"""CST design-space sampler (14 coefficients: upper0..6, lower0..6) and airfoil-level splits.
+
+BOUNDS: min/max of the named airfoils' fitted coefficients, each side padded by
+max(50% of range, 0.05) (no further widening needed: ~43% acceptance, t/c spans 0.08-0.18).
+Final BOUNDS [lo, hi]:
+upper0: [+0.091, +0.235]
+upper1: [+0.087, +0.348]
+upper2: [-0.065, +0.338]
+upper3: [-0.002, +0.533]
+upper4: [-0.154, +0.362]
+upper5: [+0.016, +0.483]
+upper6: [-0.032, +0.373]
+lower0: [-0.222, -0.063]
+lower1: [-0.220, +0.051]
+lower2: [-0.218, -0.040]
+lower3: [-0.201, +0.077]
+lower4: [-0.222, +0.056]
+lower5: [-0.204, +0.081]
+lower6: [-0.262, +0.212]
+
+Curvature rule: z'' via np.gradient twice on 200 cosine points, x in [0.05, 0.95]; |z''| <= CURV_EPS ignored.
+"""
+import numpy as np
+from scipy.stats import qmc
+
+from airfoilnet.geometry.cst import cst_surfaces, max_thickness
+from airfoilnet.geometry.named import NAMED, named_cst
+
+_fits = np.array([np.concatenate(named_cst(n)) for n in NAMED])
+_lo, _hi = _fits.min(0), _fits.max(0)
+_pad = np.maximum(0.5 * (_hi - _lo), 0.05)
+BOUNDS = np.column_stack([_lo - _pad, _hi + _pad])
+
+_X = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 200)))
+_MID = (_X >= 0.05) & (_X <= 0.95)
+CURV_EPS = 0.05  # |z''| below this is noise, ignored when counting sign changes
+
+
+def _sign_changes(z: np.ndarray) -> int:
+    z2 = np.gradient(np.gradient(z, _X), _X)[_MID]
+    s = np.sign(z2[np.abs(z2) > CURV_EPS])
+    return int(np.sum(s[1:] != s[:-1]))
+
+
+def is_valid(upper, lower) -> bool:
+    if not 0.08 <= max_thickness(upper, lower) <= 0.18:
+        return False
+    zu, zl = cst_surfaces(upper, lower, _X)
+    if not np.all(zu[1:-1] > zl[1:-1]):
+        return False
+    return _sign_changes(zu) <= 2 and _sign_changes(zl) <= 2
+
+
+def sample_designs(n: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    out = np.empty((0, 14))
+    while len(out) < n:
+        lhs = qmc.scale(qmc.LatinHypercube(d=14, seed=rng).random(max(n, 256)), BOUNDS[:, 0], BOUNDS[:, 1])
+        out = np.vstack([out, lhs[[is_valid(r[:7], r[7:]) for r in lhs]]])
+    return out[:n]
+
+
+def assign_splits(design_ids: np.ndarray, seed: int = 0) -> np.ndarray:
+    """80/10/10 train/val/test, seeded permutation of the unique ids."""
+    ids = np.unique(design_ids)
+    r = np.random.default_rng(seed).permutation(len(ids)) / len(ids)
+    lab = np.where(r < 0.8, "train", np.where(r < 0.9, "val", "test"))
+    return lab[np.searchsorted(ids, design_ids)]
