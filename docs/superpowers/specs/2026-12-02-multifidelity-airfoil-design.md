@@ -1,7 +1,7 @@
 # Multi-Fidelity Airfoil Aerodynamics — Design
 
 Date: 2026-12-02
-Status: draft, pending approval
+Status: approved 2026-12-02
 
 ## 1. Intent and why
 
@@ -83,7 +83,7 @@ Solver: **SU2** (chosen by user) over OpenFOAM as main solver — external-aero 
 - Target 100k–1M cases. Convergence rate and failure modes logged.
 
 ### 7.4 High fidelity: SU2 RANS
-- Steady compressible RANS: Spalart-Allmaras in Stage 1, Langtry-Menter transition in Stage 2 (§7.2a).
+- Steady compressible RANS: Spalart-Allmaras in Stage 1; SST k-ω + Langtry-Menter (γ-Reθ, STAR-CCM+ "Gamma-ReTheta") in Stage 2 (§7.2a). Stage 2 sets freestream TI so the value at the leading edge matches XFOIL Ncrit = 9 (~0.07%), accounting for decay.
 - Mesh: Gmsh (Python API), structured C-mesh, first cell sized for y+ < 1 at the case's Re, far-field ≥ 100 chords. Mesh resolution set by the verification study.
 - Automated: convergence criteria (residual drop + coefficient stability over last N iterations), y+ check, mesh-quality check; each run's status recorded.
 - **One HF case = one (airfoil, Re, α) point.** Training airfoils get partial polars (~6–10 α at 1–2 Re each), warm-started along α. *(my call)*
