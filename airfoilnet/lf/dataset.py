@@ -14,9 +14,11 @@ import pandas as pd
 from airfoilnet.geometry.cst import cst_coords
 from airfoilnet.geometry.sampling import assign_splits
 from airfoilnet.lf.xfoil import run_polar
+from airfoilnet.tools import xfoil_path
 
 log = logging.getLogger(__name__)
 RE_RANGE = (1e6, 6e6)
+MAX_ERRORED_FRAC = 0.5  # refuse to write a shard when more of its polars than this errored (broken environment)
 POLAR_COLS = ["cl", "cd", "cdp", "cm", "xtr_top", "xtr_bot"]
 
 
@@ -44,6 +46,7 @@ def _polar_task(args):
     except Exception:
         log.exception("polar failed (re=%.4g); emitting NaN rows", re)
         df = pd.DataFrame({"alpha": alphas, **{c: np.nan for c in POLAR_COLS}, "converged": False, "suspect": False})
+        df.attrs["errored"] = True
     return df, time.time() - t0
 
 
@@ -67,6 +70,7 @@ def _shard_frame(designs, ids, res, alphas, transition, results, seed):
 def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray,
                      transition: Literal["tripped", "free"], out_dir: Path, workers: int = 9,
                      seed: int = 0, shard_size: int = 200) -> None:
+    xfoil_path()  # fail fast on a missing XFOIL before anything is written
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     alphas = np.asarray(alphas, float)
@@ -94,6 +98,10 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
             ids = range(start, min(start + shard_size, len(designs)))
             tasks = [(designs[i], re, alphas, transition) for i in ids for re in res[i]]
             results = list(pool.imap(_polar_task, tasks)) if pool else [_polar_task(t) for t in tasks]
+            n_err = sum(bool(pol.attrs.get("errored")) for pol, _ in results)
+            if n_err > MAX_ERRORED_FRAC * len(results):
+                raise RuntimeError(f"shard {s}: {n_err}/{len(results)} polars errored (XFOIL missing or process "
+                                   f"spawn failing?); not writing it. See WARNING lines above.")
             df = _shard_frame(designs, ids, res, alphas, transition, results, seed)
             tmp = final.with_name(final.name + ".tmp")
             df.to_parquet(tmp, index=False)
@@ -102,9 +110,10 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
             n_susp += df.suspect.sum()
             n_pol += len(results)
             secs += sum(t for _, t in results)
-            log.info("shard %d done: designs %d-%d | convergence %.1f%% | suspect %.1f%% | %.1f s/polar",
+            log.info("shard %d done: designs %d-%d | convergence %.1f%% | suspect %.1f%% | %.1f s/polar | "
+                     "errored polars %d/%d",
                      s, ids[0], ids[-1], 100 * n_conv / (n_pol * len(alphas)),
-                     100 * n_susp / (n_pol * len(alphas)), secs / n_pol)
+                     100 * n_susp / (n_pol * len(alphas)), secs / n_pol, n_err, len(results))
         ok = True
     finally:
         signal.signal(signal.SIGTERM, old_term)
