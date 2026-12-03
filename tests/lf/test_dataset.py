@@ -1,0 +1,75 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from airfoilnet.geometry.sampling import sample_designs
+from airfoilnet.lf import dataset
+from airfoilnet.lf.dataset import build_lf_dataset, load_lf_dataset
+
+ALPHAS = np.array([0.0, 4.0])
+KEY = ["design_id", "re", "alpha"]
+COLS = (["design_id", "split"] + [f"c{i}" for i in range(14)] +
+        ["re", "alpha", "cl", "cd", "cdp", "cm", "xtr_top", "xtr_bot", "converged", "suspect", "transition"])
+
+
+@pytest.fixture(scope="module")
+def designs():
+    return sample_designs(4, seed=1)
+
+
+def _build(designs, out, workers=1, transition="free"):
+    build_lf_dataset(designs, 2, ALPHAS, transition, out, workers=workers, seed=0, shard_size=2)
+    return load_lf_dataset(out)
+
+
+def test_row_count(designs, tmp_path):
+    df = _build(designs, tmp_path)
+    assert len(df) == 16 and list(df.columns) == COLS
+    assert df.re.between(1e6, 6e6).all() and (df.transition == "free").all()
+
+
+def test_split_constant_per_design(designs, tmp_path):
+    assert (_build(designs, tmp_path).groupby("design_id").split.nunique() == 1).all()
+
+
+def test_parallel_matches_serial(designs, tmp_path):
+    a = _build(designs, tmp_path / "a", workers=1).sort_values(KEY).reset_index(drop=True)
+    b = _build(designs, tmp_path / "b", workers=4).sort_values(KEY).reset_index(drop=True)
+    pd.testing.assert_frame_equal(a, b)
+
+
+def test_resume_no_duplicates(designs, tmp_path):
+    _build(designs, tmp_path)
+    (tmp_path / "shard_0001.parquet").unlink()
+    df = _build(designs, tmp_path)
+    assert len(df) == 16 and not df.duplicated(KEY).any()
+
+
+def test_tmp_shard_ignored(designs, tmp_path):
+    (tmp_path / "shard_0000.parquet.tmp").write_bytes(b"garbage")
+    df = _build(designs, tmp_path)  # must still build shard 0
+    assert len(df) == 16
+
+
+def test_tripped_small(designs, tmp_path):
+    build_lf_dataset(designs[:1], 1, np.array([2.0]), "tripped", tmp_path, workers=1)
+    df = load_lf_dataset(tmp_path)
+    assert len(df) == 1 and (df.transition == "tripped").all()
+
+
+def test_worker_exception_gives_nan_rows(designs, tmp_path, monkeypatch):
+    real = dataset.run_polar
+    calls = []
+
+    def flaky(coords, re, alphas, transition, **kw):
+        calls.append(1)
+        if len(calls) == 3:
+            raise RuntimeError("boom")
+        return real(coords, re, alphas, transition, **kw)
+
+    monkeypatch.setattr(dataset, "run_polar", flaky)
+    df = _build(designs, tmp_path)  # workers=1 runs in-process so the patch applies
+    assert len(df) == 16
+    bad = df[df.cl.isna()]
+    assert len(bad) == 2 and not bad.converged.any() and not bad.suspect.any()
+    assert bad.design_id.nunique() == 1 and bad.re.nunique() == 1
