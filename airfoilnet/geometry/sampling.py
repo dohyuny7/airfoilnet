@@ -1,6 +1,8 @@
 """CST design-space sampler (14 coefficients: upper0..6, lower0..6) and airfoil-level splits.
 
-BOUNDS: min/max of the named airfoils' fitted coefficients, each side padded by
+Sampling: LHS batches + rejection (space-filling, not stratified: rejection breaks LHS stratification).
+
+BOUNDS (frozen; derived once from the named airfoils' fitted coefficients): min/max, each side padded by
 max(50% of range, 0.05) (no further widening needed: ~43% acceptance, t/c spans 0.08-0.18).
 Final BOUNDS [lo, hi]:
 upper0: [+0.091, +0.235]
@@ -24,12 +26,24 @@ import numpy as np
 from scipy.stats import qmc
 
 from airfoilnet.geometry.cst import cst_surfaces, max_thickness
-from airfoilnet.geometry.named import NAMED, named_cst
 
-_fits = np.array([np.concatenate(named_cst(n)) for n in NAMED])
-_lo, _hi = _fits.min(0), _fits.max(0)
-_pad = np.maximum(0.5 * (_hi - _lo), 0.05)
-BOUNDS = np.column_stack([_lo - _pad, _hi + _pad])
+# Hard-coded (not derived from NAMED at import) so re-adding/removing named airfoils cannot change the design space.
+BOUNDS = np.array([
+    [0.09100423755897223, 0.2347063988467331],
+    [0.08698036005356856, 0.34764418479430387],
+    [-0.06462618446445512, 0.3384510348582995],
+    [-0.0017900363532863117, 0.5325924217917634],
+    [-0.15447824050818487, 0.36206445125836484],
+    [0.016161108573690477, 0.483257672430823],
+    [-0.03244588606946494, 0.37253142135264883],
+    [-0.22228158369377177, -0.06312163090725026],
+    [-0.2199604108473862, 0.05129596758715015],
+    [-0.21784677565202082, -0.03986799406935314],
+    [-0.20138637088394068, 0.07693679991991552],
+    [-0.22181488016340134, 0.05618832206922421],
+    [-0.2044125489585738, 0.08149664872382613],
+    [-0.2623788221752985, 0.21211472480810561],
+])
 
 _X = 0.5 * (1 - np.cos(np.linspace(0, np.pi, 200)))
 _MID = (_X >= 0.05) & (_X <= 0.95)
