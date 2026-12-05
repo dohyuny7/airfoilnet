@@ -2,14 +2,16 @@
 
 Status: "converged" (rms[Rho] fell >= 8 orders from its peak or reached SU2's -12 stop, or over the last 1000
 iterations CL range < 1e-4 and CD range < 1e-6), "oscillating" (last-1000 CL range < 0.02; coefficients are the
-window mean), "max_iter", "diverged" (NaN/inf in the history, or SU2 exited non-zero), "error" (no history
-at all).
+window mean), "max_iter", "diverged" (NaN/inf in any residual or coefficient, or SU2 exited non-zero), "error"
+(no history at all, or the solver hit run_case's timeout).
 
 Cm sign: SU2's CMz is positive counterclockwise (x downstream, y up), which is nose-down. cm = -CMz is nose-up
 positive like XFOIL; test_cm_sign_matches_xfoil confirms it on NACA 4412 (alpha 0, Re 3e6, L1): SU2 CMz +0.0964,
 cm -0.0964 vs XFOIL (tripped) -0.0994.
 """
+import os
 import shutil
+import signal
 import subprocess
 import time
 from dataclasses import dataclass
@@ -24,6 +26,8 @@ TEMPLATE = Path(__file__).with_name("su2_template.cfg")
 WINDOW = 1000  # iterations used by the coefficient-convergence and oscillation tests
 COEFFS = ["CL", "CD", "CMz"]
 RHO_MINVAL = -12  # CONV_RESIDUAL_MINVAL in su2_template.cfg
+# shortcut: 1 s/iteration (L1 is ~0.02 s/iter on 4 ranks, L2 1 rank ~0.3); pass timeout= for L3/L4 on few ranks
+SECONDS_PER_ITER = 1.0
 
 
 @dataclass
@@ -50,7 +54,8 @@ def parse_history(path: Path) -> pd.DataFrame:
 def classify(history: pd.DataFrame) -> str:
     if history.empty:
         return "error"
-    if not np.isfinite(history[["rms[Rho]"] + COEFFS].to_numpy()).all():
+    cols = [c for c in history.columns if c.startswith("rms[")] + COEFFS
+    if not np.isfinite(history[cols].to_numpy()).all():
         return "diverged"
     rho = history["rms[Rho]"]
     if rho.max() - rho.iloc[-1] >= 8 or rho.iloc[-1] <= RHO_MINVAL:  # the latter: warm starts begin low
@@ -64,31 +69,58 @@ def classify(history: pd.DataFrame) -> str:
     return "max_iter"
 
 
-def surface_yplus_max(path: Path) -> float:
-    """Max wall y+ on the airfoil marker, excluding the last 0.5% of chord (blunt-TE base and TE corners).
+def surface_yplus_max(path: Path) -> tuple[float, float]:
+    """(max wall y+ ahead of the blunt TE base, max y+ on the excluded base) on the airfoil marker.
 
-    The base sits in separated flow and its wall-normal neighbours are the streamwise wake cells (y+ ~3-4 at L1),
-    and corner normals are ambiguous, so neither says anything about boundary-layer resolution. The base is not
-    at a single x station on cambered sections, hence a chord fraction rather than x == max(x).
+    Excluded: x >= min(x_TE_upper, x_TE_lower), i.e. the base and its corners. The base sits in separated flow and
+    its wall-normal neighbours are the streamwise wake cells (y+ ~3-4 at L1), and corner normals are ambiguous, so
+    neither says anything about boundary-layer resolution. Corners: the upper one maximises x + y, the lower one
+    x - y (true while the TE surface slopes are under 45 deg and the base is within 45 deg of vertical).
     """
     if not path.exists():
-        return np.nan
+        return np.nan, np.nan
     s = pd.read_csv(path, skipinitialspace=True)
     s.columns = [c.strip().strip('"') for c in s.columns]
-    x0, x1 = s.x.min(), s.x.max()
-    return float(s.loc[s.x < x0 + 0.995 * (x1 - x0), "Y_Plus"].max())
+    base = s.x >= min(s.x[(s.x + s.y).idxmax()], s.x[(s.x - s.y).idxmax()])
+    return float(s.loc[~base, "Y_Plus"].max()), float(s.loc[base, "Y_Plus"].max())
+
+
+def _run_solver(cmd: list[str], workdir: Path, timeout: float) -> int | None:
+    """Run cmd in its own process group (mpirun and its ranks); return its exit code, or None on timeout.
+
+    Any exit path that leaves it running (timeout, SIGTERM -> SystemExit, Ctrl-C) kills the whole group.
+    """
+    with open(Path(workdir) / "su2.log", "w") as log:
+        p = subprocess.Popen(cmd, cwd=workdir, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+        try:
+            return p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return None
+        finally:
+            if p.poll() is None:
+                os.killpg(p.pid, signal.SIGTERM)
+                try:
+                    p.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    os.killpg(p.pid, signal.SIGKILL)
+                    p.wait()
 
 
 def run_case(mesh: Path, re: float, alpha: float, workdir: Path, mach: float = 0.15, ranks: int = 1,
-             max_iter: int = 20000, restart_from: Path | None = None) -> CaseResult:
-    """Run one case in `workdir` (the only place written: case.cfg, su2.log, history.csv, restart, surface)."""
-    workdir = Path(workdir)
+             max_iter: int = 20000, restart_from: Path | None = None, timeout: float | None = None) -> CaseResult:
+    """Run one case in `workdir` (the only place written: case.cfg, su2.log, history.csv, restart, surface).
+
+    timeout (s, default 60 + SECONDS_PER_ITER * max_iter): past it the solver is killed and the status is "error".
+    """
+    workdir = Path(workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)
-    link = workdir / "mesh.su2"  # symlink: SU2's config parser cannot take paths with spaces
-    link.unlink(missing_ok=True)
-    link.symlink_to(Path(mesh).resolve())
-    if restart_from is not None:
-        shutil.copyfile(restart_from, workdir / "solution_flow.dat")
+    target, link = Path(mesh).resolve(), workdir / "mesh.su2"  # symlink: SU2's parser cannot take spaced paths
+    if target != link:  # resolved first: `mesh` may itself be this link
+        link.unlink(missing_ok=True)
+        link.symlink_to(target)
+    solution = workdir / "solution_flow.dat"
+    if restart_from is not None and Path(restart_from).resolve() != solution:
+        shutil.copyfile(restart_from, solution)
     for stale in ("history.csv", "surface_flow.csv", "restart_flow.dat"):
         (workdir / stale).unlink(missing_ok=True)
     (workdir / "case.cfg").write_text(TEMPLATE.read_text().format(
@@ -98,19 +130,23 @@ def run_case(mesh: Path, re: float, alpha: float, workdir: Path, mach: float = 0
     if ranks > 1:
         cmd = ["mpirun", "-n", str(ranks)] + cmd
     t0 = time.perf_counter()
-    with open(workdir / "su2.log", "w") as log:
-        rc = subprocess.run(cmd, cwd=workdir, stdout=log, stderr=subprocess.STDOUT).returncode
+    rc = _run_solver(cmd, workdir, 60 + SECONDS_PER_ITER * max_iter if timeout is None else timeout)
     wall = time.perf_counter() - t0
 
     hist = workdir / "history.csv"
     h = parse_history(hist) if hist.exists() and hist.stat().st_size else pd.DataFrame()
     status = classify(h)
-    if rc != 0 and status != "error":
+    if rc is None:
+        status = "error"
+    elif rc != 0 and status != "error":
         status = "diverged"
     if status == "oscillating":
         cl, cd, cmz = h[COEFFS].tail(WINDOW).mean()
     else:  # last row with all coefficients finite (NaN if there is none)
         ok = h.reindex(columns=COEFFS).replace([np.inf, -np.inf], np.nan).dropna()
         cl, cd, cmz = ok.iloc[-1] if len(ok) else (np.nan,) * 3
-    return CaseResult(alpha, float(cl), float(cd), -float(cmz), status == "converged", status, len(h), wall,
-                      surface_yplus_max(workdir / "surface_flow.csv"), workdir / "restart_flow.dat")
+    yplus, yplus_base = surface_yplus_max(workdir / "surface_flow.csv")
+    with open(workdir / "su2.log", "a") as log:
+        log.write(f"\nAirfoilNet: status {status}, rc {rc}, y+ max {yplus:.3g} (excluded TE base {yplus_base:.3g})\n")
+    return CaseResult(alpha, float(cl), float(cd), -float(cmz), status == "converged", status, len(h), wall, yplus,
+                      workdir / "restart_flow.dat")
