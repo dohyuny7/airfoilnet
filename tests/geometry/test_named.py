@@ -48,9 +48,8 @@ def test_s809_fits_cst():
     u, l = named_cst("s809")
     i = int(np.argmin(c[:, 0]))
     err = 0.0
-    for pts, coef in ((c[: i + 1], u), (c[i:], l)):
-        zu, zl = cst_surfaces(u, l, pts[:, 0])
-        err = max(err, np.abs((zu if coef is u else zl) - pts[:, 1]).max())
+    for pts, side in ((c[: i + 1], 0), (c[i:], 1)):
+        err = max(err, np.abs(cst_surfaces(u, l, pts[:, 0])[side] - pts[:, 1]).max())
     # Measured max error (order 6) 1.25e-3, all at the sharp TE (x=1): CST adds a 0.25% TE gap, so 1e-3 is unreachable; interior error <= 7e-4.
     assert err < 1.5e-3, err
     assert 0.20 < max_thickness(u, l) < 0.22  # S809 is 21% thick
