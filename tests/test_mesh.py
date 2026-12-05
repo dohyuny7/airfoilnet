@@ -4,7 +4,7 @@ import pytest
 from airfoilnet.geometry.cst import cst_coords
 from airfoilnet.geometry.named import load_named
 from airfoilnet.geometry.sampling import sample_designs
-from airfoilnet.hf.mesh import N_WAKE, _intervals, build_cmesh, first_cell_height
+from airfoilnet.hf.mesh import N_WAKE, YPLUS_L4, _intervals, build_cmesh, first_cell_height
 
 naca0012 = load_named("naca0012")
 
@@ -96,5 +96,5 @@ def test_random_designs_mesh_cleanly(tmp_path):  # Review Focus 2
 def test_level4_counts_and_growth(tmp_path):
     info = build_cmesh(naca0012, 6e6, 4, tmp_path / "L4.su2")
     assert info.n_cells == 2 * 256 * 256 + 2 * 128 * 256 + 16 * 128
-    assert info.first_cell == pytest.approx(first_cell_height(6e6, 1 / 2**1.5))
+    assert info.first_cell == pytest.approx(first_cell_height(6e6, YPLUS_L4))
     assert info.wall_growth <= 1.15 and info.min_scaled_jacobian >= 0.1

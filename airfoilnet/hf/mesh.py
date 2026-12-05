@@ -13,7 +13,7 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.optimize import brentq
 
-YPLUS_L4 = 2**-1.5  # target y+ at L4, so L1 (first cell sqrt(2)^3 larger) stays at y+ ~ 1
+YPLUS_L4 = 2**-2.5  # flat-plate y+ at L4 (L1: 0.5); SU2 SA peaks ~1.4x this near the LE (NACA 0012, Re 6e6)
 N_AROUND, N_WAKE, N_NORMAL, N_BASE = 513, 129, 257, 17  # L4 point counts
 SHARP_TE = 1e-6  # TE gap below this is a sharp TE (plain C-grid, no base block)
 ARC_UNIFORM = 0.2  # far-field arc angles: this much uniform spacing blended into the wall-normal angles
