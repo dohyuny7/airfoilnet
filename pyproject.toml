@@ -7,7 +7,7 @@ name = "airfoilnet"
 version = "0.1.0"
 description = "Multi-fidelity airfoil aerodynamics: XFOIL + SU2 RANS"
 requires-python = ">=3.12"
-dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib"]
+dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib", "gmsh"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
@@ -17,3 +17,5 @@ include = ["airfoilnet*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: L3/L4 meshes and other long tests (run with pytest -m slow)"]
