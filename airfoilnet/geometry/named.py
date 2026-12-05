@@ -6,6 +6,7 @@ from airfoilnet.geometry.cst import fit_cst
 from airfoilnet.geometry.naca import naca4
 
 NAMED = ("naca0012", "naca4412", "sd7037")
+VALIDATION = ("s809", "naca0012_tmr")  # outside the frozen design space; V&V only, kept out of NAMED
 _DATA = Path(__file__).resolve().parents[2] / "data" / "airfoils"
 
 
@@ -21,9 +22,9 @@ def _normalize(c: np.ndarray) -> np.ndarray:
 
 def load_named(name: str) -> np.ndarray:
     """Selig-order coords, LE at (0,0), TE midpoint at (1,0)."""
-    if name not in NAMED:
+    if name not in NAMED + VALIDATION:
         raise KeyError(name)
-    if name.startswith("naca"):
+    if name in NAMED and name.startswith("naca"):
         c = naca4(name[4:])
     else:
         c = np.loadtxt(_DATA / f"{name}.dat", skiprows=1)  # Selig format, 1 header line
