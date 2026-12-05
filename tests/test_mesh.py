@@ -4,7 +4,7 @@ import pytest
 from airfoilnet.geometry.cst import cst_coords
 from airfoilnet.geometry.named import load_named
 from airfoilnet.geometry.sampling import sample_designs
-from airfoilnet.hf.mesh import build_cmesh, first_cell_height
+from airfoilnet.hf.mesh import N_WAKE, _intervals, build_cmesh, first_cell_height
 
 naca0012 = load_named("naca0012")
 
@@ -57,6 +57,15 @@ def test_wake_cut_shares_nodes(tmp_path):
     # no duplicated node coordinates: the wake cut is matched (shared nodes), not two coincident boundaries
     xy = node_xy(build_cmesh(load_named("naca0012_tmr"), 6e6, 1, tmp_path / "m.su2").path.read_text())
     assert len(np.unique(np.round(xy, 12), axis=0)) == len(xy)
+
+
+def test_wake_mapping_is_level_consistent(tmp_path):
+    info = [build_cmesh(naca0012, 6e6, L, tmp_path / f"L{L}.su2") for L in (1, 2, 3)]
+    h = np.array([i.wake_first_cell for i in info])
+    rn = np.array([i.wake_growth ** _intervals(N_WAKE, i.level) for i in info])
+    assert h[:-1] / h[1:] == pytest.approx(np.sqrt(2), rel=0.1)
+    assert rn.max() / rn.min() <= 1.1
+    assert info[1].wall_growth <= 1.15  # cap holds from L2 up; L1 inherits r_L4^(sqrt2^3) by similarity
 
 
 @pytest.mark.parametrize("coords", [load_named("naca0012_tmr"), cst_coords(*split(sample_designs(1, 3)[0]))],

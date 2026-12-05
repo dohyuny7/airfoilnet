@@ -17,6 +17,7 @@ YPLUS_L4 = 2**-1.5  # target y+ at L4, so L1 (first cell sqrt(2)^3 larger) stays
 N_AROUND, N_WAKE, N_NORMAL, N_BASE = 513, 129, 257, 17  # L4 point counts
 SHARP_TE = 1e-6  # TE gap below this is a sharp TE (plain C-grid, no base block)
 ARC_UNIFORM = 0.2  # far-field arc angles: this much uniform spacing blended into the wall-normal angles
+OUTLET_FIRST_L4 = 5e-3  # wake-cut-normal first cell on the outlet at L4 (wall spacing h is not carried to x = 500)
 
 
 @dataclass
@@ -28,6 +29,8 @@ class MeshInfo:
     max_aspect_ratio: float
     level: int
     wall_growth: float  # geometric wall-normal growth ratio (exceeds 1.15 only at L1, by similarity)
+    wake_first_cell: float  # streamwise first cell behind the TE
+    wake_growth: float  # streamwise geometric ratio along the wake cut
 
 
 def first_cell_height(re: float, yplus: float = 1.0) -> float:
@@ -79,7 +82,8 @@ def _arc_angles(upper: np.ndarray, lower: np.ndarray):
 
 def _quality(n_cells_expected: int):
     types, tags, nodes = gmsh.model.mesh.getElements(2)
-    assert list(types) == [3] and len(tags[0]) == n_cells_expected, "mesh is not the expected all-quad grid"
+    if list(types) != [3] or len(tags[0]) != n_cells_expected:
+        raise RuntimeError(f"expected {n_cells_expected} quads, got element types {list(types)}")
     sj = gmsh.model.mesh.getElementQualities(tags[0], "minSJ")
     node_tags, xyz, _ = gmsh.model.mesh.getNodes()
     xy = np.zeros((int(node_tags.max()) + 1, 2))
@@ -95,12 +99,21 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
     coords = np.asarray(coords, dtype=float)
     out_path = Path(out_path)
     n_half, n_wake, n_normal, n_base = (_intervals(n, level) for n in ((N_AROUND + 1) // 2, N_WAKE, N_NORMAL, N_BASE))
-    h = first_cell_height(re, YPLUS_L4) * 2 ** ((4 - level) / 2)
+    f = 2 ** ((4 - level) / 2)
+    h = first_cell_height(re, YPLUS_L4) * f
     upper, lower = _surface(coords, n_half)
     sharp = np.hypot(*(upper[0] - lower[-1])) < SHARP_TE
     if sharp:
         upper[0] = lower[-1] = (upper[0] + lower[-1]) / 2
-    h_te = (np.hypot(*(upper[1] - upper[0])) + np.hypot(*(lower[-1] - lower[-2]))) / 2
+    # Wake: one streamwise mapping for every level (GCI). L4 starts at the L4 TE surface spacing; level L uses
+    # r_L = r_L4^(n_L4 / n_L), so r^n is identical and the first cell grows ~sqrt(2) per level. (The level's own
+    # cosine TE spacing scales as 1/n^2 and would distort the family.)
+    upper4, lower4 = _surface(coords, _intervals((N_AROUND + 1) // 2, 4))
+    h_te4 = (np.hypot(*(upper4[1] - upper4[0])) + np.hypot(*(lower4[-1] - lower4[-2]))) / 2
+    n_wake4 = _intervals(N_WAKE, 4)
+    r_wake = _geometric(h_te4, farfield - upper[0][0], n_wake4)[1] ** (n_wake4 / n_wake)
+    t_wake = (r_wake ** np.arange(n_wake + 1) - 1) / (r_wake**n_wake - 1)
+    h_wake = t_wake[1] * (farfield - upper[0][0])
     R = farfield
 
     gmsh.initialize(interruptible=False)
@@ -121,9 +134,9 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
         rev = lambda cs: [-t for t in cs[::-1]]
         ratios = []
 
-        def normal_line(a, b):  # geometric wall-normal growth from first cell h
-            t, r = _geometric(h, np.hypot(*(at[b] - at[a])), n_normal)
-            ratios.append(r)
+        def normal_line(a, b, first=h):  # geometric growth from the first cell; records wall-line ratios
+            t, r = _geometric(first, np.hypot(*(at[b] - at[a])), n_normal)
+            ratios.append(r) if first == h else None
             return line(a, b, t)
 
         up_ids = [pt(*p) for p in upper]
@@ -140,19 +153,20 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
         arc_u = chain([ft] + [arc_pt(t) for t in th_u[1:-1]] + [fl], arc)
         arc_l = chain([fl] + [arc_pt(t) for t in th_l[1:-1]] + [fb], arc)
         le_line, rail_u, rail_l = normal_line(le, fl), normal_line(te_u, ft), normal_line(te_l, fb)
-        out_u, out_l = normal_line(o_u, ot), normal_line(o_l, ob)
-        wake = lambda a, b: line(a, b, _geometric(h_te, np.hypot(*(at[b] - at[a])), n_wake)[0])
-        wake_u = wake(te_u, o_u)
-        wake_l = wake_u if sharp else wake(te_l, o_l)
-        top, bot = geo.addLine(ft, ot), geo.addLine(fb, ob)
+        out_u, out_l = normal_line(o_u, ot, OUTLET_FIRST_L4 * f), normal_line(o_l, ob, OUTLET_FIRST_L4 * f)
+        wake_u = line(te_u, o_u, t_wake)
+        wake_l = wake_u if sharp else line(te_l, o_l, t_wake)
+        # far-field top/bottom reuse the wake fractions: Gmsh's transfinite blend averages opposite sides'
+        # fractions, so a uniform top edge would drag the wall-normal spacing up at the TE (SJ 0.05)
+        top, bot = line(ft, ot, t_wake), line(fb, ob, t_wake)
 
         loops = [  # counter-clockwise curve loops with their 4 corners
             (rail_u + arc_u + rev(le_line) + rev(s_up), [te_u, ft, fl, le]),
             (le_line + arc_l + rev(rail_l) + rev(s_lo), [le, fl, fb, te_l]),
-            (wake_u + out_u + [-top] + rev(rail_u), [te_u, o_u, ot, ft]),
-            (rail_l + [bot] + rev(out_l) + rev(wake_l), [te_l, fb, ob, o_l]),
+            (wake_u + out_u + rev(top) + rev(rail_u), [te_u, o_u, ot, ft]),
+            (rail_l + bot + rev(out_l) + rev(wake_l), [te_l, fb, ob, o_l]),
         ]
-        wall, far = s_up + s_lo, arc_u + arc_l + [top, bot] + out_u + out_l
+        wall, far = s_up + s_lo, arc_u + arc_l + top + bot + out_u + out_l
         if not sharp:  # centre block behind the blunt base; cosine spacing matches the TE surface clustering
             base, out_m = line(te_u, te_l, _cosine(n_base)), line(o_l, o_u, _cosine(n_base))
             loops.append((wake_l + out_m + rev(wake_u) + base, [te_l, o_l, o_u, te_u]))
@@ -163,7 +177,7 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
 
         mesh = gmsh.model.mesh
         for _, tag in gmsh.model.getEntities(1):
-            mesh.setTransfiniteCurve(tag, n_wake + 1 if tag in (top, bot) else 2)
+            mesh.setTransfiniteCurve(tag, 2)
         for s, (_, corners) in zip(surfs, loops):
             mesh.setTransfiniteSurface(s, cornerTags=corners)
             mesh.setRecombine(2, s)
@@ -178,4 +192,4 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
         gmsh.write(str(out_path))
     finally:
         gmsh.finalize()
-    return MeshInfo(out_path, n_cells, h, min_sj, max_ar, level, max(ratios))
+    return MeshInfo(out_path, n_cells, h, min_sj, max_ar, level, max(ratios), h_wake, r_wake)

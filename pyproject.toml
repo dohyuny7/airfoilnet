@@ -7,7 +7,7 @@ name = "airfoilnet"
 version = "0.1.0"
 description = "Multi-fidelity airfoil aerodynamics: XFOIL + SU2 RANS"
 requires-python = ">=3.12"
-dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib", "gmsh"]
+dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib", "gmsh>=4.15"]
 
 [project.optional-dependencies]
 dev = ["pytest"]

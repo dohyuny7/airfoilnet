@@ -8,7 +8,7 @@ Binaries live outside the repo: `~/opt/xfoil/bin/xfoil`, `~/opt/su2/bin/SU2_CFD`
 /opt/homebrew/bin/python3.12 -m venv .venv
 .venv/bin/pip install -e '.[dev]' meson ninja   # meson/ninja only needed to build SU2
 ```
-Gmsh 4.15.2 (Python wheel, bundles the Gmsh library; used by `airfoilnet/hf/mesh.py`) comes in with the
+Gmsh >= 4.15, verified with 4.15.2 (Python wheel, bundles the Gmsh library; used by `airfoilnet/hf/mesh.py`) comes in with the
 project dependencies; on its own: `.venv/bin/pip install gmsh==4.15.2`. Check: `.venv/bin/python -c "import gmsh; print(gmsh.__version__)"`.
 
 ## Compilers
