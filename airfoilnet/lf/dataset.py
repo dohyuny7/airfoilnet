@@ -37,6 +37,25 @@ def _worker_init():
     signal.signal(signal.SIGTERM, _die)
 
 
+def check_meta(out_dir: Path, meta: dict) -> None:
+    """Resume guard: write meta.json on the first run, refuse to resume a directory built with other parameters."""
+    mf = Path(out_dir) / "meta.json"
+    if mf.exists():
+        old = json.loads(mf.read_text())
+        if old != meta:
+            raise ValueError(f"{mf} does not match this run (resume needs identical parameters): "
+                             f"existing={old} requested={meta}")
+    else:
+        mf.write_text(json.dumps(meta))
+
+
+def write_shard(df: pd.DataFrame, final: Path) -> None:
+    """Atomic: a killed write leaves only *.parquet.tmp, which loaders and the resume check ignore."""
+    tmp = final.with_name(final.name + ".tmp")
+    df.to_parquet(tmp, index=False)
+    os.replace(tmp, final)
+
+
 def _polar_task(args):
     """Returns (polar DataFrame, seconds). A worker exception becomes an all-NaN, unconverged polar."""
     design, re, alphas, transition = args
@@ -76,14 +95,7 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
     alphas = np.asarray(alphas, float)
     meta = {"seed": seed, "shard_size": shard_size, "transition": transition, "re_per_design": re_per_design,
             "alphas": alphas.tolist(), "n_designs": len(designs)}
-    mf = out_dir / "meta.json"
-    if mf.exists():
-        old = json.loads(mf.read_text())
-        if old != meta:
-            raise ValueError(f"{mf} does not match this run (resume needs identical parameters): "
-                             f"existing={old} requested={meta}")
-    else:
-        mf.write_text(json.dumps(meta))
+    check_meta(out_dir, meta)
     res = {i: _re_values(i, re_per_design, seed) for i in range(len(designs))}
     n_conv = n_susp = n_pol = 0
     secs = 0.0
@@ -103,9 +115,7 @@ def build_lf_dataset(designs: np.ndarray, re_per_design: int, alphas: np.ndarray
                 raise RuntimeError(f"shard {s}: {n_err}/{len(results)} polars errored (XFOIL missing or process "
                                    f"spawn failing?); not writing it. See WARNING lines above.")
             df = _shard_frame(designs, ids, res, alphas, transition, results, seed)
-            tmp = final.with_name(final.name + ".tmp")
-            df.to_parquet(tmp, index=False)
-            os.replace(tmp, final)
+            write_shard(df, final)
             n_conv += df.converged.sum()
             n_susp += df.suspect.sum()
             n_pol += len(results)
