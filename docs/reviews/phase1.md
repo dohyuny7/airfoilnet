@@ -245,39 +245,39 @@ So in free mode the smoothness flag mostly marks real, sharp physics, not solver
 
 ---
 
-## Results (full dataset)
+## 6. Results (full dataset)
 
-<!-- FILL: run `python scripts/lf_report.py data/raw/lf_tripped data/raw/lf_free docs/figures/phase1` after the full run finishes and fill this section from its output. -->
+From `python scripts/lf_report.py data/raw/lf_tripped data/raw/lf_free docs/figures/phase1`, run 2026-12-05 on the finished data (50/50 shards per mode, 0 errored polars in any shard).
 
 Code `03a9e6b`, 10,000 designs, 3 Re per design, alpha -4..18 (23), 690,000 points per mode.
 
 | Metric | Tripped (0.01 / 0.10) | Free (Ncrit 9) |
 |---|---|---|
-| Points | <!-- FILL --> | <!-- FILL --> |
-| Converged % | <!-- FILL --> | <!-- FILL --> |
-| Converged %, alpha <= 12 | <!-- FILL --> | <!-- FILL --> |
-| Suspect % of converged | <!-- FILL --> | <!-- FILL --> |
-| Usable % (converged and not suspect, of all) | <!-- FILL --> | <!-- FILL --> |
-| s/polar (in-worker) | <!-- FILL --> | <!-- FILL --> |
-| Wall time | <!-- FILL --> | <!-- FILL --> |
-| Designs per split (train / val / test) | <!-- FILL --> | <!-- FILL --> |
+| Points | 690,000 | 690,000 |
+| Converged % | 96.6 | 94.2 |
+| Converged %, alpha <= 12 | 98.8 | 95.6 |
+| Suspect % of converged | 1.8 | 7.1 |
+| Usable % (converged and not suspect, of all) | 94.9 (~655k points) | 87.5 (~604k points) |
+| s/polar (in-worker) | 4.1 | 5.7 |
+| Wall time | 4 h 04 min (one session, 9 workers) | 5 h 33 min (two sessions, paused once for you; 9 workers) |
+| Designs per split (train / val / test) | 8,012 / 982 / 1,006 | 8,012 / 982 / 1,006 |
 
 Named-airfoil Cl-alpha slope, 0..6 deg, Re 3e6 (per deg; thin-airfoil 2 pi with Prandtl-Glauert at M 0.15 gives ~0.111):
 
 | Airfoil | Tripped | Free |
 |---|---|---|
-| NACA 0012 | <!-- FILL --> | <!-- FILL --> |
-| NACA 4412 | <!-- FILL --> | <!-- FILL --> |
-| SD7037 | <!-- FILL --> | <!-- FILL --> |
+| NACA 0012 | 0.114 | 0.111 |
+| NACA 4412 | 0.110 | 0.111 |
+| SD7037 | 0.111 | 0.110 |
 
 Figures (`docs/figures/phase1/`):
 
-- `convergence_vs_alpha.png` <!-- FILL: one-line reading -->
-- `suspect_vs_alpha.png` <!-- FILL: one-line reading -->
-- `thickness_hist.png` <!-- FILL: one-line reading -->
-- `named_polars.png` <!-- FILL: one-line reading -->
-- `cd_free_minus_tripped.png` <!-- FILL: one-line reading -->
-- `free_suspect_examples.png` <!-- FILL: one-line reading -->
+- `convergence_vs_alpha.png`: Tripped converges ~100% up to 5 deg; past that, convergence falls with alpha and falls fastest at low Re (77% at 18 deg for Re 1-1.8M, 91% for 3.3-6M). Free sits at ~95-96% even in the attached range (laminar bubbles are XFOIL's hard case) and joins the same stall-driven drop above 9 deg.
+- `suspect_vs_alpha.png`: Tripped: ~0% below 6 deg, a 9% peak at 15 deg (stall onset), versus 25% at 15 deg in the 0.05-trip pilot, so the trip fix held across the full design space. Free: an 18% peak at 3 deg (transition jumps at the edge of the laminar bucket) plus the same stall hump. The zeros at -4, -3, 17 and 18 deg are by construction: the smoothness check needs two converged neighbours on each side (limitation 8).
+- `thickness_hist.png`: Fills 0.08-0.18, peaked near 0.12, no pile-up at either bound; thin and thick ends are sparser (~25-150 designs per 0.0025 bin), so expect larger model error there.
+- `named_polars.png`: Slopes 0.110-0.114/deg against the 0.111 estimate. Clmax ~1.6 (NACA 0012, ~17 deg), ~1.8 (NACA 4412), ~1.65 (SD7037) at Re 3M, all plausible. Free polars show the laminar drag bucket (Cd ~50-60 counts vs ~90 tripped) and short gaps where single points failed.
+- `cd_free_minus_tripped.png`: Free drag is 15-40 counts below tripped in the attached range, as expected from laminar runs, and the gap shrinks toward 0 near stall for most designs; one design (5111) diverges to -100 counts at 17 deg, where both solutions are post-stall XFOIL estimates.
+- `free_suspect_examples.png`: Every flagged point sits where xtr_top or xtr_bot steps (0.5 -> 0.1 within 1 deg), i.e. real transition movement, not a numerical fault. Design 8522 also shows the blind spot: its Cl drop from 1.68 to 1.03 at 18 deg is not flagged because 18 deg is an end point.
 
 For reference only, **pilot** numbers (200 designs, 13,800 points per mode; the tripped pilot used the old 0.05 pressure trip and both used the 10 s timeout, so they are not comparable to the full run):
 
@@ -322,7 +322,7 @@ Ordered by how much it costs if wrong.
 
 | # | Ruling | Cost if wrong | Status |
 |---|---|---|---|
-| 1 | Pressure-side trip 0.10 (Section 3.3), suction 0.01, sides by sign of alpha | Tripped dataset regeneration (~4 h); near-stall data or low-alpha drag biased | Active |
+| 1 | Pressure-side trip 0.10 (Section 3.3), suction 0.01, sides by sign of alpha | Tripped dataset regeneration (~4 h); near-stall data or low-alpha drag biased | **Confirmed by you 2026-12-03** (option A) |
 | 2 | Stopped the run at ~03:45 and relaunched from scratch with all final-review fixes, instead of patching later | ~1 h delay (already paid) | Done |
 | 3 | Final tripped dataset regenerated from scratch with the watchdog, so all shards share one setting | ~35 min (already paid) | Done |
 | 4 | Suspect rows kept in the data, excluded from training; new columns xtr_top, xtr_bot, suspect | Schema change later if wrong | Active |
@@ -381,7 +381,7 @@ Housekeeping you should decide: `data/raw/lf_tripped_t10` (10 s timeout, 0.05 tr
 ## 9. Open items for Phase 2
 
 1. **TMR verification geometry:** the TMR NACA 0012 uses the closed-TE formula. Build that geometry directly for verification; do not route it through CST with the 0.25% gap.
-2. **Ladson validation:** Ladson tripped at 0.05 c on both sides; our XFOIL pressure trip is 0.10. Either re-run XFOIL with Ladson's trip for that comparison or report the difference.
+2. **Ladson validation:** Ladson tripped at 0.05 c on both sides; our XFOIL pressure trip is 0.10. Decided 2026-12-03: re-run XFOIL with Ladson's 0.05 trip for that comparison only; the dataset keeps 0.10.
 3. **Quantify the trip bias** vs SA on NACA 0012 at several alpha once SU2 runs (expect ~-2 counts at alpha 0).
 4. **`mpirun` with SU2** has never been run on this machine. First Phase 2 task, together with benchmarking wall time per case.
 5. **S809 coordinates** from UIUC when it is reachable; S809 is a validation case only.
