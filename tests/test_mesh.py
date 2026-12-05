@@ -1,3 +1,6 @@
+import subprocess
+import sys
+
 import numpy as np
 import pytest
 
@@ -98,3 +101,16 @@ def test_level4_counts_and_growth(tmp_path):
     assert info.n_cells == 2 * 256 * 256 + 2 * 128 * 256 + 16 * 128
     assert info.first_cell == pytest.approx(first_cell_height(6e6, YPLUS_L4))
     assert info.wall_growth <= 1.15 and info.min_scaled_jacobian >= 0.1
+
+
+def test_sigterm_handler_survives_gmsh(tmp_path):
+    # gmsh.initialize() installs a C-level SIGTERM handler; build_cmesh must put Python's back
+    code = f"""
+import os, signal, sys
+from airfoilnet.geometry.named import load_named
+from airfoilnet.hf.mesh import build_cmesh
+signal.signal(signal.SIGTERM, lambda s, f: sys.exit(7))
+build_cmesh(load_named("naca0012"), 6e6, 1, {str(tmp_path / "m.su2")!r})
+os.kill(os.getpid(), signal.SIGTERM)
+"""
+    assert subprocess.run([sys.executable, "-c", code], timeout=60).returncode == 7

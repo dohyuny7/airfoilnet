@@ -46,7 +46,9 @@ def check_meta(out_dir: Path, meta: dict) -> None:
             raise ValueError(f"{mf} does not match this run (resume needs identical parameters): "
                              f"existing={old} requested={meta}")
     else:
-        mf.write_text(json.dumps(meta))
+        tmp = mf.with_name(mf.name + ".tmp")
+        tmp.write_text(json.dumps(meta))
+        os.replace(tmp, mf)
 
 
 def write_shard(df: pd.DataFrame, final: Path) -> None:

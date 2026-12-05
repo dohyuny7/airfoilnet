@@ -1,3 +1,7 @@
+import os
+import signal
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -87,11 +91,28 @@ def test_missing_restart_file_cold_starts(fake, tmp_path, monkeypatch):
     assert [r for _, r, _ in fake["calls"]] == [None, None]
 
 
-def test_stop_passed_through(fake, tmp_path):
-    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0]), 1, tmp_path / "a")
-    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0]), 1, tmp_path / "b", stop="residual")
-    build_hf_dataset(make_cases(1, alphas=(0.0,)), tmp_path / "c", level=1, ranks=1, jobs=1)
-    assert fake["stops"] == ["coeffs", "residual", "coeffs"]
+def test_stop_and_warm_passed_through(fake, tmp_path):
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path / "a")
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path / "b", stop="residual", warm=False)
+    build_hf_dataset(make_cases(1), tmp_path / "c", level=1, ranks=1, jobs=1)  # dataset defaults: cold, residual
+    build_hf_dataset(make_cases(1), tmp_path / "d", level=1, ranks=1, jobs=1, warm=True, stop="coeffs")
+    assert fake["stops"] == ["coeffs"] * 2 + ["residual"] * 4 + ["coeffs"] * 2
+    warm = [r is not None for _, r, _ in fake["calls"]]
+    assert warm == [False, True, False, False, False, False, False, True]
+
+
+def test_resume_refuses_changed_warm(fake, tmp_path):
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    with pytest.raises(ValueError, match="meta.json"):
+        build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1, warm=True)
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_cli_writes_pidfile(tmp_path):
+    script = Path(__file__).parents[1] / "scripts" / "run_hf.py"
+    r = subprocess.run([sys.executable, str(script), "--cases", str(tmp_path / "missing.parquet"), "--out",
+                        str(tmp_path / "o"), "--level", "1", "--pidfile", str(tmp_path / "pid")], capture_output=True)
+    assert r.returncode != 0 and int((tmp_path / "pid").read_text()) > 0
 
 
 def test_core_budget_enforced(tmp_path):
@@ -132,6 +153,48 @@ def test_all_error_polar_not_written(fake, tmp_path, monkeypatch):
     monkeypatch.setattr(pipeline, "build_cmesh", boom)
     build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)  # logged, not raised; retried on rerun
     assert not list(tmp_path.glob("shard_*.parquet"))
+
+
+def _alive(pids):
+    out = subprocess.run(["ps", "-o", "pid=,stat=", "-p", ",".join(map(str, pids))], capture_output=True, text=True)
+    return [line for line in out.stdout.splitlines() if not line.split()[1].startswith("Z")]
+
+
+@pytest.mark.parametrize("jobs", [1, 2])
+def test_sigterm_leaves_no_solver_processes(tmp_path, jobs):
+    """SIGTERM to the parent of a running build must take every mpirun/prterun and rank down with it."""
+    pids = tmp_path / "pids"
+    fake = tmp_path / "fake_su2"
+    fake.write_text(f"#!/bin/sh\necho $$ $PPID >> {pids}\nexec sleep 300\n")
+    fake.chmod(0o755)
+    code = f"""
+import sys
+sys.path.insert(0, {str(Path(__file__).parent)!r})
+from test_pipeline import make_cases
+from airfoilnet.hf.pipeline import build_hf_dataset
+build_hf_dataset(make_cases(2), {str(tmp_path / "out")!r}, level=1, ranks=2, jobs={jobs})
+"""
+    p = subprocess.Popen([sys.executable, "-c", code], env={**os.environ, "AIRFOILNET_SU2": str(fake)})
+    recorded = []
+    try:
+        t0 = time.time()
+        while time.time() - t0 < 60 and (not pids.exists() or len(pids.read_text().split()) < 4 * jobs):
+            time.sleep(0.2)
+        recorded = sorted({int(x) for x in pids.read_text().split()})
+        assert len(recorded) >= 2 * jobs  # ranks plus their launcher
+        p.send_signal(signal.SIGTERM)
+        assert p.wait(timeout=30) != 0
+        t0 = time.time()
+        while _alive(recorded) and time.time() - t0 < 15:
+            time.sleep(0.2)
+        assert not _alive(recorded), _alive(recorded)
+    finally:
+        p.kill()
+        for pid in recorded:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
 
 
 # ---------------------------------------------------------------- slow: real SU2 on L1 meshes

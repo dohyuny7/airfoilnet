@@ -5,6 +5,8 @@ plus a centre wake block behind a blunt TE base. All block interfaces, the wake 
 Level L4 is the finest; level L divides every interval count by sqrt(2)^(4-L) and multiplies the first-cell
 height by the same factor, so the family is geometrically similar (GCI).
 """
+import signal
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -116,6 +118,9 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
     h_wake = t_wake[1] * (farfield - upper[0][0])
     R = farfield
 
+    # gmsh.initialize installs C-level signal handlers (even with interruptible=False) that bypass Python's, so a
+    # SIGTERM would kill the process without unwinding (orphaning SU2 runs); put Python's handlers back afterwards.
+    saved = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
     gmsh.initialize(interruptible=False)
     try:
         gmsh.option.setNumber("General.Terminal", 0)
@@ -192,4 +197,8 @@ def build_cmesh(coords: np.ndarray, re: float, level: int, out_path: Path, farfi
         gmsh.write(str(out_path))
     finally:
         gmsh.finalize()
+        if threading.current_thread() is threading.main_thread():  # signal.signal is main-thread only
+            for sig, handler in saved.items():
+                if handler is not None:
+                    signal.signal(sig, handler)
     return MeshInfo(out_path, n_cells, h, min_sj, max_ar, level, max(ratios), h_wake, r_wake)
