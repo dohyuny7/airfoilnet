@@ -100,7 +100,8 @@ def test_run_case_oscillating_uses_window_mean(fake_su2, tmp_path):
     cl = 0.5 + 0.005 * np.sign(np.sin(np.arange(1500) * 0.3))
     fake_su2["history"] = synth(1500, -5.0, cl)
     r = run_case(fake_su2["mesh"], 6e6, 2.0, tmp_path / "w")
-    assert r.status == "oscillating" and r.cl == pytest.approx(cl[-1000:].mean(), abs=1e-12) and r.cm == pytest.approx(0.1)
+    assert r.status == "oscillating" and r.cl == pytest.approx(cl[-1000:].mean(), abs=1e-12)
+    assert r.cm == pytest.approx(0.1)
 
 
 def test_run_case_last_finite_row(fake_su2, tmp_path):
@@ -130,6 +131,28 @@ def test_run_solver_timeout_kills(tmp_path):
 def test_run_case_config_discards_restart_aoa(fake_su2, tmp_path):
     run_case(fake_su2["mesh"], 6e6, 2.0, tmp_path / "w")
     assert "DISCARD_INFILES= YES" in (tmp_path / "w" / "case.cfg").read_text()
+
+
+def test_run_case_stop_modes(fake_su2, tmp_path):
+    run_case(fake_su2["mesh"], 6e6, 2.0, tmp_path / "r")
+    run_case(fake_su2["mesh"], 6e6, 2.0, tmp_path / "c", stop="coeffs")
+    assert "CONV_FIELD= RMS_DENSITY\n" in (tmp_path / "r" / "case.cfg").read_text()
+    cfg = (tmp_path / "c" / "case.cfg").read_text()
+    assert "CONV_FIELD= LIFT, DRAG\n" in cfg and "CONV_CAUCHY_ELEMS= 1000\n" in cfg
+    with pytest.raises(ValueError):
+        run_case(fake_su2["mesh"], 6e6, 2.0, tmp_path / "x", stop="cl")
+
+
+def test_cauchy_stop_implies_flat_rule():
+    # SU2 stops when mean(|dC| / max(|C|, 0.1)) over the last CAUCHY_ELEMS increments < CAUCHY_EPS. The worst case
+    # for the range is a monotone creep: range = sum |dC| = elems * eps * max(|C|, 0.1); keep it inside classify().
+    assert su2.CAUCHY_ELEMS >= su2.WINDOW
+    assert su2.CAUCHY_ELEMS * su2.CAUCHY_EPS * su2.CD_MAX < 1e-6
+    assert su2.CAUCHY_ELEMS * su2.CAUCHY_EPS * su2.CL_MAX < 1e-4
+    n = su2.CAUCHY_ELEMS + 1
+    cd = 0.02 + np.cumsum(np.full(n, 0.999 * su2.CAUCHY_EPS * su2.CD_MAX))  # creep just inside SU2's stop
+    h = synth(n, -6.0, 0.5, cd=cd)
+    assert classify(h) == "converged"
 
 
 def test_run_case_mesh_already_in_workdir(fake_su2, tmp_path):

@@ -34,7 +34,9 @@ def fake(monkeypatch):
         Path(out_path).write_text("mesh")
         return type("M", (), {"path": Path(out_path)})()
 
-    def case(mesh, re, alpha, workdir, mach=0.15, ranks=1, max_iter=20000, restart_from=None, timeout=None):
+    def case(mesh, re, alpha, workdir, mach=0.15, ranks=1, max_iter=20000, restart_from=None, timeout=None,
+             stop="residual"):
+        state.setdefault("stops", []).append(stop)
         if state["raise_on_call"] == len(state["calls"]):
             raise KeyboardInterrupt  # simulated kill
         state["calls"].append((alpha, restart_from, Path(workdir)))
@@ -85,6 +87,13 @@ def test_missing_restart_file_cold_starts(fake, tmp_path, monkeypatch):
     assert [r for _, r, _ in fake["calls"]] == [None, None]
 
 
+def test_stop_passed_through(fake, tmp_path):
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0]), 1, tmp_path / "a")
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0]), 1, tmp_path / "b", stop="residual")
+    build_hf_dataset(make_cases(1, alphas=(0.0,)), tmp_path / "c", level=1, ranks=1, jobs=1)
+    assert fake["stops"] == ["coeffs", "residual", "coeffs"]
+
+
 def test_core_budget_enforced(tmp_path):
     with pytest.raises(ValueError):
         build_hf_dataset(make_cases(3), tmp_path, level=2, ranks=4, jobs=3)
@@ -129,14 +138,16 @@ def test_all_error_polar_not_written(fake, tmp_path, monkeypatch):
 
 
 @pytest.mark.slow
-def test_warm_start_matches_cold(tmp_path):     # Review Focus 4
+@pytest.mark.parametrize("stop", ["residual", "coeffs"])
+def test_warm_start_matches_cold(tmp_path, stop):     # Review Focus 4
     naca0012 = load_named("naca0012")
     t0 = time.perf_counter()
-    warm = run_polar_hf(naca0012, 6e6, np.array([0.0, 2.0, 4.0]), 1, tmp_path / "w", ranks=4).set_index("alpha")
+    warm = run_polar_hf(naca0012, 6e6, np.array([0.0, 2.0, 4.0]), 1, tmp_path / "w", ranks=4,
+                        stop=stop).set_index("alpha")
     t_warm = time.perf_counter() - t0
     mesh_L1 = build_cmesh(naca0012, 6e6, 1, tmp_path / "m.su2").path
-    cold = run_case(mesh_L1, 6e6, 4.0, tmp_path / "c", ranks=4)
-    print(f"\nwarm sweep {t_warm:.0f} s\n{warm}\ncold a=4: {cold}")
+    cold = run_case(mesh_L1, 6e6, 4.0, tmp_path / "c", ranks=4, stop=stop)
+    print(f"\n[{stop}] warm sweep {t_warm:.0f} s\n{warm}\ncold a=4: {cold}")
     print(f"dCl {warm.cl[4.0] - cold.cl:.2e} dCd {(warm.cd[4.0] - cold.cd) * 1e4:.3f} counts "
           f"iters warm {warm.iters[4.0]} cold {cold.iters}")
     assert warm.converged.all() and cold.converged

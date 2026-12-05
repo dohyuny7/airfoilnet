@@ -16,6 +16,7 @@ import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -26,6 +27,12 @@ TEMPLATE = Path(__file__).with_name("su2_template.cfg")
 WINDOW = 1000  # iterations used by the coefficient-convergence and oscillation tests
 COEFFS = ["CL", "CD", "CMz"]
 RHO_MINVAL = -12  # CONV_RESIDUAL_MINVAL in su2_template.cfg
+# stop="coeffs": SU2 stops when mean(|dC| / max(|C|, 0.1)) over the last CAUCHY_ELEMS iterations < CAUCHY_EPS for
+# both LIFT and DRAG (COutput::ConvergenceMonitoring). Worst case (monotone creep) the CL/CD range over classify()'s
+# window is CAUCHY_ELEMS * CAUCHY_EPS * max(|C|, 0.1), which stays under its 1e-4 / 1e-6 for CL < CL_MAX, CD < CD_MAX.
+CAUCHY_ELEMS, CAUCHY_EPS = 1000, 4e-9
+CL_MAX, CD_MAX = 3.0, 0.2
+CONV_FIELDS = {"residual": "RMS_DENSITY", "coeffs": "LIFT, DRAG"}
 # shortcut: 1 s/iteration (L1 is ~0.02 s/iter on 4 ranks, L2 1 rank ~0.3); pass timeout= for L3/L4 on few ranks
 SECONDS_PER_ITER = 1.0
 
@@ -107,11 +114,17 @@ def _run_solver(cmd: list[str], workdir: Path, timeout: float) -> int | None:
 
 
 def run_case(mesh: Path, re: float, alpha: float, workdir: Path, mach: float = 0.15, ranks: int = 1,
-             max_iter: int = 20000, restart_from: Path | None = None, timeout: float | None = None) -> CaseResult:
+             max_iter: int = 20000, restart_from: Path | None = None, timeout: float | None = None,
+             stop: Literal["residual", "coeffs"] = "residual") -> CaseResult:
     """Run one case in `workdir` (the only place written: case.cfg, su2.log, history.csv, restart, surface).
+
+    stop: "residual" runs until rms[Rho] <= -12 (deep convergence, for verification); "coeffs" stops instead when
+    CL and CD are flat (Cauchy criterion, at least as strict as classify()'s flat-coefficient rule).
 
     timeout (s, default 60 + SECONDS_PER_ITER * max_iter): past it the solver is killed and the status is "error".
     """
+    if stop not in CONV_FIELDS:
+        raise ValueError(f"stop must be one of {list(CONV_FIELDS)}, got {stop!r}")
     workdir = Path(workdir).resolve()
     workdir.mkdir(parents=True, exist_ok=True)
     target, link = Path(mesh).resolve(), workdir / "mesh.su2"  # symlink: SU2's parser cannot take spaced paths
@@ -125,7 +138,7 @@ def run_case(mesh: Path, re: float, alpha: float, workdir: Path, mach: float = 0
         (workdir / stale).unlink(missing_ok=True)
     (workdir / "case.cfg").write_text(TEMPLATE.read_text().format(
         restart="YES" if restart_from is not None else "NO", mach=mach, alpha=alpha, re=re, max_iter=max_iter,
-        mesh=link.name))
+        mesh=link.name, conv_field=CONV_FIELDS[stop], cauchy_elems=CAUCHY_ELEMS, cauchy_eps=CAUCHY_EPS))
     cmd = [str(su2_path()), "case.cfg"]
     if ranks > 1:
         cmd = ["mpirun", "-n", str(ranks)] + cmd

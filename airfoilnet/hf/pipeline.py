@@ -32,7 +32,7 @@ load_hf_dataset = load_lf_dataset  # same shard naming and (design_id, re, alpha
 
 
 def run_polar_hf(coords: np.ndarray, re: float, alphas: np.ndarray, level: int, workdir: Path, ranks: int = 1,
-                 max_iter: int = 20000) -> pd.DataFrame:
+                 max_iter: int = 20000, stop: str = "coeffs") -> pd.DataFrame:
     """One row per alpha (ascending): alpha, cl, cd, cm, converged, status, iters, wall_s, yplus_max."""
     workdir = Path(workdir)
     alphas = np.sort(np.asarray(alphas, float))
@@ -46,7 +46,7 @@ def run_polar_hf(coords: np.ndarray, re: float, alphas: np.ndarray, level: int, 
         prev = res.get(j)
         warm = prev is not None and prev.status == "converged" and prev.solution.exists()
         r = res[i] = run_case(mesh, re, float(alphas[i]), workdir / f"a{alphas[i]:g}", ranks=ranks,
-                              max_iter=max_iter, restart_from=prev.solution if warm else None)
+                              max_iter=max_iter, restart_from=prev.solution if warm else None, stop=stop)
         (r.solution.parent / "solution_flow.dat").unlink(missing_ok=True)  # the copied-in restart
         if prev is not None and (j != i0 or i < i0):  # i0 also seeds the downward branch
             prev.solution.unlink(missing_ok=True)
@@ -58,10 +58,11 @@ def run_polar_hf(coords: np.ndarray, re: float, alphas: np.ndarray, level: int, 
 
 def _polar_task(args):
     """Returns (case, polar). A worker exception becomes all-"error" rows (not written; retried on rerun)."""
-    case, level, ranks, max_iter, workdir = args
+    case, level, ranks, max_iter, stop, workdir = args
     c = np.array([case[f"c{k}"] for k in range(14)])
     try:
-        pol = run_polar_hf(cst_coords(c[:7], c[7:]), case["re"], case["alphas"], level, workdir, ranks, max_iter)
+        pol = run_polar_hf(cst_coords(c[:7], c[7:]), case["re"], case["alphas"], level, workdir, ranks, max_iter,
+                           stop)
     except Exception:
         log.exception("case %s failed; emitting error rows", case["case_key"])
         pol = pd.DataFrame({"alpha": np.sort(np.asarray(case["alphas"], float)), "cl": np.nan, "cd": np.nan,
@@ -71,7 +72,7 @@ def _polar_task(args):
 
 
 def build_hf_dataset(cases: pd.DataFrame, out_dir: Path, level: int, ranks: int, jobs: int,
-                     max_iter: int = 20000) -> None:
+                     max_iter: int = 20000, stop: str = "coeffs") -> None:
     """cases: case_key, design_id, split, c0..c13, re, alphas. Writes out_dir/shard_<case_key>.parquet."""
     if ranks * jobs > MAX_CORES:
         raise ValueError(f"ranks x jobs = {ranks} x {jobs} exceeds the {MAX_CORES}-core budget")
@@ -83,10 +84,10 @@ def build_hf_dataset(cases: pd.DataFrame, out_dir: Path, level: int, ranks: int,
     out_dir.mkdir(parents=True, exist_ok=True)
     table = cases.assign(alphas=cases.alphas.map(lambda a: [float(x) for x in a])).to_json(
         orient="records", double_precision=15)
-    check_meta(out_dir, {"level": level, "model": MODEL, "max_iter": max_iter, "n_cases": len(cases),
+    check_meta(out_dir, {"level": level, "model": MODEL, "max_iter": max_iter, "stop": stop, "n_cases": len(cases),
                          "cases_sha256": hashlib.sha256(table.encode()).hexdigest()})
     shard = lambda key: out_dir / f"shard_{key}.parquet"
-    tasks = [(case, level, ranks, max_iter, out_dir / "work" / case["case_key"])
+    tasks = [(case, level, ranks, max_iter, stop, out_dir / "work" / case["case_key"])
              for case in cases.to_dict("records") if not shard(case["case_key"]).exists()]
     log.info("%d of %d cases to run (level %d, %d jobs x %d ranks)", len(tasks), len(cases), level, jobs, ranks)
     pool = mp.Pool(jobs, _worker_init) if jobs > 1 else None

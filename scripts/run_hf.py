@@ -21,13 +21,14 @@ def main():
     p.add_argument("--ranks", type=int, default=1)
     p.add_argument("--jobs", type=int, default=9)
     p.add_argument("--max-iter", type=int, default=20000)
+    p.add_argument("--stop", choices=["coeffs", "residual"], default="coeffs")
     p.add_argument("--seed", type=int, default=0, help="split seed when the cases file has no split column")
     a = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     cases = pd.read_parquet(a.cases)
     if "split" not in cases:
         cases["split"] = assign_splits(cases.design_id.to_numpy(), a.seed)
-    build_hf_dataset(cases, a.out, a.level, a.ranks, a.jobs, a.max_iter)
+    build_hf_dataset(cases, a.out, a.level, a.ranks, a.jobs, a.max_iter, a.stop)
 
 
 if __name__ == "__main__":  # spawn-safe: workers re-import this module without running main()
