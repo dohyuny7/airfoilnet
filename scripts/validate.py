@@ -12,7 +12,6 @@ import argparse
 import json
 import logging
 import multiprocessing as mp
-import os
 import signal
 from dataclasses import asdict
 from pathlib import Path
@@ -27,10 +26,10 @@ import pandas as pd
 import airfoilnet.lf.xfoil as xf
 from airfoilnet.geometry.named import load_named
 from airfoilnet.hf.mesh import build_cmesh
-from airfoilnet.hf.pipeline import MAX_CORES
+from airfoilnet.hf.pipeline import MAX_CORES, legacy_meta, provenance, write_pidfile
 from airfoilnet.hf.su2 import run_case
 from airfoilnet.hf.vv import clmax, curve_errors
-from airfoilnet.lf.dataset import _die, _worker_init
+from airfoilnet.lf.dataset import _die, _worker_init, check_meta
 from airfoilnet.reference import load_reference
 
 OUT, FIG, LEVEL = Path("data/raw/validate"), Path("docs/figures/phase2"), 3
@@ -76,6 +75,8 @@ def run(jobs, max_iter):
     if jobs > MAX_CORES:
         raise ValueError(f"jobs {jobs} > {MAX_CORES}-core budget (1 rank per case)")
     OUT.mkdir(parents=True, exist_ok=True)
+    # resume guard: finished case JSONs are only reused under the same numerics (no meta.json yet = first guarded run)
+    check_meta(OUT, legacy_meta(OUT, {"level": LEVEL, "max_iter": max_iter, "stop": "residual", **provenance()}))
     run_xfoil()  # before SU2 so the two never share the 9-core budget
     tasks, meshes = [], {}
     for tag, (geo, re, mach, alphas) in SETS.items():
@@ -241,7 +242,7 @@ def main():
     if a.report:
         return report()
     if a.pidfile:
-        a.pidfile.write_text(str(os.getpid()))
+        write_pidfile(a.pidfile)
     run(a.jobs, a.max_iter)
     report()
 

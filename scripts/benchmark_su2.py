@@ -10,7 +10,6 @@ import argparse
 import glob
 import json
 import logging
-import os
 import shutil
 import time
 from pathlib import Path
@@ -19,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 from airfoilnet.geometry.cst import cst_coords
-from airfoilnet.hf.pipeline import build_hf_dataset
+from airfoilnet.hf.pipeline import build_hf_dataset, write_pidfile
 
 OUT = Path("data/raw/hf_benchmark")
 REYS = [1e6, 6e6]
@@ -93,7 +92,7 @@ def main():
     a = p.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
     if a.pidfile:
-        a.pidfile.write_text(str(os.getpid()))
+        write_pidfile(a.pidfile)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     des = pick_designs()
     des.to_csv(OUT / "designs.csv", index=False)

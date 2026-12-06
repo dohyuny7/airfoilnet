@@ -13,7 +13,6 @@ import argparse
 import json
 import logging
 import multiprocessing as mp
-import os
 import signal
 from dataclasses import asdict
 from pathlib import Path
@@ -28,7 +27,7 @@ import pandas as pd
 from airfoilnet.geometry.named import load_named
 from airfoilnet.hf.gci import gci
 from airfoilnet.hf.mesh import build_cmesh
-from airfoilnet.hf.pipeline import MAX_CORES, legacy_meta, template_sha256
+from airfoilnet.hf.pipeline import MAX_CORES, legacy_meta, provenance, write_pidfile
 from airfoilnet.hf.su2 import run_case
 from airfoilnet.lf.dataset import _die, _worker_init, check_meta
 from airfoilnet.reference import load_reference
@@ -59,7 +58,7 @@ def run(jobs, max_iter):
     OUT.mkdir(parents=True, exist_ok=True)
     # resume guard: finished case JSONs are only reused under the same numerics
     check_meta(OUT, legacy_meta(OUT, {"re": RE, "mach": MACH, "max_iter": max_iter, "stop": "residual",
-                                      "template_sha256": template_sha256()}))
+                                      **provenance()}))
     coords = load_named("naca0012_tmr")
     meshes = {}
     for lv in LEVELS:
@@ -208,7 +207,7 @@ def main():
     if a.report:
         return report()
     if a.pidfile:
-        a.pidfile.write_text(str(os.getpid()))
+        write_pidfile(a.pidfile)
     run(a.jobs, a.max_iter)
     report()
 

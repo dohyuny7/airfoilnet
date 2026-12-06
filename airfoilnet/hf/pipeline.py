@@ -4,12 +4,16 @@ Sweep: from the alpha nearest 0 outward in both directions; each case restarts f
 when that neighbour converged (and the file exists), otherwise it cold-starts. Solution/restart files are deleted
 once no case will restart from them; history, surface CSV and su2.log stay in work/<case_key>/a<alpha>/.
 """
+import atexit
+import functools
 import hashlib
 import json
 import logging
 import multiprocessing as mp
+import os
 import re as regex
 import signal
+import subprocess
 from dataclasses import asdict
 from pathlib import Path
 
@@ -37,21 +41,51 @@ def template_sha256() -> str:
     return hashlib.sha256(TEMPLATE.read_bytes()).hexdigest()
 
 
-def legacy_meta(out_dir: Path, meta: dict) -> dict:
-    """meta, minus template_sha256 if out_dir's meta.json predates that key (Task 6 fix).
+def code_sha256() -> str:
+    """Hash of hf/mesh.py + hf/su2.py (mesh family, stop/classify thresholds): labels depend on them."""
+    here = Path(__file__).parent
+    return hashlib.sha256(b"".join((here / f).read_bytes() for f in ("mesh.py", "su2.py"))).hexdigest()
 
-    Legacy directories resume (with a warning) instead of failing, so runs started before the key existed can
-    finish; their template cannot be verified. Any other mismatch still fails in check_meta.
+
+@functools.lru_cache(maxsize=1)
+def su2_version() -> str:
+    """First line of `SU2_CFD --help` (e.g. 'SU2 v8.6.0 "Harrier", ...')."""
+    out = subprocess.run([str(su2_path()), "--help"], capture_output=True, text=True, timeout=60)
+    return (out.stdout or out.stderr).splitlines()[0].strip()
+
+
+def provenance() -> dict:
+    """What a resume must hold fixed besides its own parameters: template, mesh/solver code, SU2 build."""
+    return {"template_sha256": template_sha256(), "code_sha256": code_sha256(), "su2_version": su2_version()}
+
+
+def legacy_meta(out_dir: Path, meta: dict) -> dict:
+    """meta, minus any provenance key that out_dir's meta.json predates (template_sha256: Task 6; code_sha256 and
+    su2_version: final-review fix).
+
+    Legacy directories resume (with a warning) instead of failing, so runs started before the keys existed can
+    finish; those inputs cannot be verified. Any other mismatch still fails in check_meta.
     """
     mf = Path(out_dir) / "meta.json"
-    if mf.exists() and "template_sha256" not in json.loads(mf.read_text()):
-        log.warning("%s has no template_sha256 (legacy): resuming without checking su2_template.cfg", mf)
-        return {k: v for k, v in meta.items() if k != "template_sha256"}
-    return meta
+    if not mf.exists():
+        return meta
+    old = json.loads(mf.read_text())
+    missing = [k for k in ("template_sha256", "code_sha256", "su2_version") if k in meta and k not in old]
+    if missing:
+        log.warning("%s has no %s (legacy): resuming without checking them", mf, ", ".join(missing))
+    return {k: v for k, v in meta.items() if k not in missing}
+
+
+def write_pidfile(path: Path) -> None:
+    """Write our PID; unlink at exit only if the file still holds it (a later run may have replaced it)."""
+    path = Path(path)
+    pid = str(os.getpid())
+    path.write_text(pid)
+    atexit.register(lambda: path.exists() and path.read_text() == pid and path.unlink())
 
 
 def run_polar_hf(coords: np.ndarray, re: float, alphas: np.ndarray, level: int, workdir: Path, ranks: int = 1,
-                 max_iter: int = 20000, stop: str = "coeffs", warm: bool = True) -> pd.DataFrame:
+                 max_iter: int = 20000, stop: str = "residual", warm: bool = False) -> pd.DataFrame:
     """One row per alpha (ascending): alpha, cl, cd, cm, converged, status, iters, wall_s, yplus_max.
 
     warm=False cold-starts every alpha (same sweep order and directories).
@@ -79,7 +113,7 @@ def run_polar_hf(coords: np.ndarray, re: float, alphas: np.ndarray, level: int, 
 
 
 def _polar_task(args):
-    """Returns (case, polar). A worker exception becomes all-"error" rows (not written; retried on rerun)."""
+    """Returns (case, polar). A worker exception becomes all-"error" rows (written like any other polar)."""
     case, level, ranks, max_iter, stop, warm, workdir = args
     c = np.array([case[f"c{k}"] for k in range(14)])
     try:
@@ -110,7 +144,7 @@ def build_hf_dataset(cases: pd.DataFrame, out_dir: Path, level: int, ranks: int,
     table = cases.assign(alphas=cases.alphas.map(lambda a: [float(x) for x in a])).to_json(
         orient="records", double_precision=15)
     meta = {"level": level, "model": MODEL, "max_iter": max_iter, "stop": stop, "warm": warm, "n_cases": len(cases),
-            "cases_sha256": hashlib.sha256(table.encode()).hexdigest(), "template_sha256": template_sha256()}
+            "cases_sha256": hashlib.sha256(table.encode()).hexdigest(), **provenance()}
     check_meta(out_dir, legacy_meta(out_dir, meta))
     shard = lambda key: out_dir / f"shard_{key}.parquet"
     tasks = [(case, level, ranks, max_iter, stop, warm, out_dir / "work" / case["case_key"])
@@ -121,9 +155,8 @@ def build_hf_dataset(cases: pd.DataFrame, out_dir: Path, level: int, ranks: int,
     ok = False
     try:
         for n, (case, pol) in enumerate(pool.imap_unordered(_polar_task, tasks) if pool else map(_polar_task, tasks)):
-            if (pol.status == "error").all():
-                log.warning("case %s: every alpha errored; not written (rerun retries it)", case["case_key"])
-                continue
+            if (pol.status == "error").all():  # kept (spec: failures are recorded, not dropped); delete the shard to retry
+                log.warning("case %s: every alpha errored; writing error rows", case["case_key"])
             df = pol.assign(**{k: case[k] for k in CASE_COLS}, level=level, model=MODEL)[COLS]
             write_shard(df.astype({"converged": bool}), shard(case["case_key"]))
             log.info("case %s done (%d/%d): %s | %.0f s", case["case_key"], n + 1, len(tasks),

@@ -13,7 +13,7 @@ def gci(f: Sequence[float], n_cells: Sequence[int], fs: float = 1.25) -> dict:
     Returns p (observed order), f_ext (Richardson extrapolation from the two finest), gci_fine (relative,
     Fs * |(f1 - f2) / f1| / (r21^p - 1); NaN when f1 = 0), r21, r32, monotonic (eps32 / eps21 > 0; else
     oscillatory, and p, f_ext and gci_fine are computed with Celik's s = -1 and are only indicative), and
-    converged (False: no p solves Celik's equation in (0, P_MAX]; p, f_ext and gci_fine are then NaN).
+    converged (False: the change grows on refinement (p <= 0), or no p solves Celik's equation in (0, P_MAX]; p, f_ext and gci_fine are then NaN).
     p: Celik's fixed-point iteration; if it does not converge (it can fail when r32 != r21), a bracketed root of
     the same equation.
     """
@@ -27,6 +27,10 @@ def gci(f: Sequence[float], n_cells: Sequence[int], fs: float = 1.25) -> dict:
     if e32 == 0:  # coarse pair plateaued while the fine pair still changes: no estimate
         return {**out, "p": np.nan, "f_ext": np.nan, "gci_fine": np.nan, "converged": False}
     s = np.sign(e32 / e21)
+    # monotone but |e32/e21| <= ln r32 / ln r21 (the p -> 0 limit): the change grows on refinement, true p <= 0;
+    # Celik's |.| would report a spurious positive p
+    if s > 0 and abs(e32 / e21) <= np.log(r32) / np.log(r21):
+        return {**out, "p": np.nan, "f_ext": np.nan, "gci_fine": np.nan, "converged": False}
     lr = np.log(abs(e32 / e21))
     step = lambda p: abs(lr + np.log((r21**p - s) / (r32**p - s))) / np.log(r21)
     p, converged = 1.0, False  # start away from p = 0, where q(p) is 0/0

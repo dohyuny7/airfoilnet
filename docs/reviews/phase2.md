@@ -10,7 +10,7 @@ Headline: the pipeline works and is verified against NASA TMR, but no mesh level
 
 ## 1. What Phase 2 built
 
-Input: an airfoil's coordinates, a Reynolds number, an angle of attack. Output: Cl, Cd, Cm from SU2 8.6 RANS, with a status (converged / oscillating / diverged / error), y+ and the full history.
+Input: an airfoil's coordinates, a Reynolds number, an angle of attack. Output: Cl, Cd, Cm from SU2 8.6 RANS, with a status (converged / oscillating / max_iter / diverged / error), y+ and the full history.
 
 ```
 coords (Selig)
@@ -24,23 +24,23 @@ run_polar_hf / build_hf_dataset           alpha sweeps, 9 cases at once, resumab
 data/raw/hf_*/   (git-ignored)
 ```
 
-Plus: reference data loaders (`airfoilnet/reference.py`), a GCI module (`airfoilnet/hf/gci.py`), and the scripts `verify_naca0012.py`, `validate.py`, `benchmark_su2.py`. 137 fast tests, 8 slow.
+Plus: reference data loaders (`airfoilnet/reference.py`), a GCI module (`airfoilnet/hf/gci.py`), and the scripts `verify_naca0012.py`, `validate.py`, `benchmark_su2.py`. 141 fast tests, 8 slow.
 
 ### 1.1 The mesh, in STAR-CCM+ terms
 
 `build_cmesh` is a structured C-mesh: the airfoil is wrapped by one block family that continues into the wake. In STAR-CCM+ this is closest to a directed mesh (a quad-only, mapped block) with a fully resolved prism layer, except that here the "prism layer" is not a separate layer with a total thickness. The wall-normal spacing is one geometric progression from the wall to the farfield, and the first cell height sets y+.
 
-- **y+ target.** Wall spacing is set from a flat-plate skin-friction estimate so that y+ is at most 1 everywhere. That is the low-y+ wall treatment without wall functions: the first cell sits in the viscous sublayer and SA integrates down to the wall. There are no wall functions anywhere.
+- **y+ target.** Wall spacing is set from a flat-plate skin-friction estimate so that y+ is at most 1 as a design target (flat-plate estimate, not a guarantee; measured values below). That is the low-y+ wall treatment without wall functions: the first cell sits in the viscous sublayer and SA integrates down to the wall. There are no wall functions anywhere.
 - **Four levels, L1 (coarse) to L4 (fine).** Each level divides every interval count by sqrt(2) and multiplies the first cell height by sqrt(2), so the levels are geometrically similar. That similarity is what GCI needs. NACA 0012 at Re 6e6: L1 24,752 / L2 49,152 / L3 98,464 / L4 196,608 cells. First cell 2.2e-6 to 7.9e-7 chord. Wall growth ratio 1.148 / 1.102 / 1.071 on L2-L4 (L1 is exempt at 1.215 because of the similarity).
 - **Farfield** 500 chords, semicircle plus a wake box to x = 500. Blunt trailing edges get a separate wake block (the base is kept, not sharpened).
-- **Mesh quality.** Minimum scaled Jacobian 0.84 after the wake-mapping fix. Very high aspect ratios in the wake (the wall spacing is carried to the outlet, up to about 3e7 in the wake cut); the ledger lists these as accepted, not fixed.
-- **y+ reporting.** `yplus_max` excludes the blunt trailing-edge base (a separated dead-air region where y+ is set by wake cells, not by the wall rule). L4 was set to y+ 0.18 (flat-plate), because the first L1 profile had y+max 1.44 at the leading edge. At alpha 10, L1/L2 still exceed 1 at the suction peak (1.64 / 1.14); L3/L4 are below 1 (0.79 / 0.56).
+- **Mesh quality.** Minimum scaled Jacobian 0.84 after the wake-mapping fix. Very high aspect ratios in the wake (maximum aspect ratio about 1.4e6 after the outlet spacing fix, `OUTLET_FIRST_L4`); the ledger lists it as accepted, not fixed.
+- **y+ reporting.** `yplus_max` excludes the blunt trailing-edge base (a separated dead-air region where y+ is set by wake cells, not by the wall rule). L4 was set to y+ 0.18 (flat-plate), because the first L1 profile had y+max 1.44 at the leading edge. At alpha 10, L1/L2 still exceed 1 at the suction peak (1.64 / 1.14); L3/L4 are below 1 (0.79 / 0.56). At alpha 15 L3 is 1.01 (L4 0.70). Across the 37 L3 validation cases, 8 have y+ max above 1 (max 1.20): S809 at alpha 10-16 reaches 1.04-1.20, and NACA 0012 at alpha 15-18 reaches 1.01-1.08. So at L3 the y+ <= 1 rule holds at moderate alpha and is exceeded by up to 20% in the high-alpha, suction-peak cases that Phase 3 will include. SA is tolerant of y+ of about 1.2, but this is a decision (section 7, item 9).
 
 ### 1.2 The solver, in STAR-CCM+ terms
 
 - **SA** is Spalart-Allmaras, the one-equation turbulence model. In SU2 8.6 the option `KIND_TURB_MODEL= SA` is the "noft2" variant (no trip term). It is fully turbulent from the leading edge: no transition model.
 - **Roe with LOW_MACH_CORR.** The flow is M 0.15. Plain Roe upwinding adds too much numerical dissipation at low Mach, which showed up as spurious pressure drag on every mesh level. LOW_MACH_CORR is SU2's fix to the Roe dissipation at low Mach. It is the same idea as the low-Mach preconditioning-style treatments you would use in STAR-CCM+'s coupled solver, but it modifies the flux dissipation, not the time-stepping system. See section 3.3 for what it changed.
-- **Stopping.** SU2 stops on the density residual dropping to -12 absolute (`stop="residual"`, the default for datasets). That corresponds to a residual monitor stopping criterion. Cases also get a classification from the Cl/Cd history, which is the equivalent of a report monitor (asymptotic/standard-deviation) criterion: `converged` if the coefficients are flat, `oscillating` if they are not flat after 20,000 iterations (the reported coefficient is then the mean of the last 1000 iterations), `diverged` for NaN/non-zero exit, `error` for no history. A second stop mode, `coeffs` (Cauchy on lift and drag), exists but is not the default.
+- **Stopping.** SU2 stops on the density residual dropping to -12 absolute (`stop="residual"`, the default for datasets). That corresponds to a residual monitor stopping criterion. Cases also get a classification from the Cl/Cd history, which is the equivalent of a report monitor (asymptotic/standard-deviation) criterion: `converged` if the coefficients are flat, `oscillating` if they are not flat but Cl moves by less than 0.02 over the last window (the reported coefficient is then the window mean), `max_iter` if the iteration limit is reached with larger Cl swings, `diverged` for NaN/non-zero exit, `error` for no history. A second stop mode, `coeffs` (Cauchy on lift and drag), exists but is not the default.
 - **Warm starts** (restarting alpha n+1 from alpha n) are an option, off by default. Task 4 measured warm as slower for the residual stop (1733 cold vs 2761 warm iterations, NACA 0012 L1 alpha 4), and warm and cold agree to 1.5e-7 in Cl.
 - **Parallel.** One MPI rank per case, nine cases at once, killable (SIGTERM kills `prterun`/SU2 cleanly; a bug where gmsh replaced the handler was caught in review and fixed).
 
@@ -121,7 +121,7 @@ Two honest misses:
 1. **No mesh level meets the 1-count production rule.** Even L4 is 2.15 counts off at alpha 10. With p about 2 the error halves per level, so 1 count would need about L5-L6 (400-800k cells), which Phase 3 cannot afford.
 2. **GCI_fine(Cd) on L3 is 4.48% at alpha 10, against a 2% limit.** L4 (the L4/L3/L2 triplet) is 2.15%, also just over. The first version of the report quoted L4's number as if it were L3's; the review caught it and it was corrected. GCI_fine is the error band of the finest grid in a triplet, so L3's value comes from the L3/L2/L1 triplet.
 
-What does pass: the Richardson-extrapolated values from the three finest levels agree with TMR's finest-grid values to 0.03% in Cl and 0.19 counts in Cd at alpha 10. So the solver converges to the right answer; the L3 mesh is simply not fine enough to be within 1 count of it. The Cp distribution at alpha 10 on L3 overlays TMR's CFL3D Cp within plotting resolution (not gated).
+What does pass: the Richardson-extrapolated values from the three finest levels agree with TMR's finest-grid values to 0.03% in Cl and 0.19 counts in Cd at alpha 10. So for NACA 0012 the solver converges to the right answer; the L3 mesh is simply not fine enough to be within 1 count of it. The Cp distribution at alpha 10 on L3 overlays TMR's CFL3D Cp within plotting resolution (not gated).
 
 ### 3.3 What LOW_MACH_CORR did
 
@@ -159,7 +159,7 @@ Cl_max: SU2 1.648 at 17 deg (1 deg step), Ladson 1.635 at 17.24 deg, XFOIL at le
 
 - **Ladson's stall at alpha >= 18 is not captured by either code.** Experimentally Cl falls to about 1.0-1.2 and Cd rises to 1800-4300 counts. SU2 SA stays at Cl 1.64 at 18 deg and XFOIL at 1.74. The "near Cl_max" window ends at 17.24 deg, so those error numbers say nothing about post-stall behaviour. SU2 matching Cl_max is a statement about the peak, not about stall.
 - **Turbulence state.** SU2 SA is fully turbulent from the leading edge. The experiments and XFOIL are tripped, with XFOIL doing e^N transition ahead of the trip where it applies. That likely explains part of the +5.6 count Cd offset at low alpha (XFOIL is +0.2 to +1.8) and part of the S809 gap. No separate attribution was made.
-- At alpha <= 10 all three are within about 0.02-0.023 in Cl.
+- At alpha <= 10 all three are within about 0.016-0.023 in Cl.
 
 ### 4.2 NACA 4412 (TMR separation case, alpha 13.87, Re 1.52e6, M 0.09)
 
@@ -172,7 +172,7 @@ The repo has no experimental Cl/Cd for this case (see section 7, item 6), so the
 | XFOIL vs CFL3D | -0.074 | +7.4 | |
 | XFOIL vs FUN3D | -0.070 | -1.2 | |
 
-SU2 is within 0.02 in Cl of the other RANS codes; XFOIL is low by 0.07. The SU2 value is a window mean of a non-converged case. The Cp figure is a final-iterate snapshot, labelled so, compared with Coles & Wadcock Cp and CFL3D.
+SU2 is within 0.022 in Cl of the other RANS codes; XFOIL is low by 0.07. The SU2 value is a window mean of a non-converged case. The Cp figure is a final-iterate snapshot, labelled so, compared with Coles & Wadcock Cp and CFL3D.
 
 ### 4.3 NACA 4412 Re 3e6 sweep and S809
 
@@ -211,12 +211,14 @@ Cost per case at 9 concurrent, NACA 0012 (Task 6, with LOW_MACH_CORR):
 |---|---|---|---|
 | L1 | 25k | 2.7 min | about 8 h |
 | L2 | 49k | 8.5 min | about 24 h |
-| L3 | 98k | 24 min | about 67 h |
-| L4 | 197k | 61 min | about 170 h |
+| L3 | 98k | 24 min (NACA 0012 verification); 46 min mean over 37 validation cases | 67 h at 24 min; about 128 h at 46 min |
+| L4 | 197k | 61 min | about 170 h or more (NACA 0012 alpha 0-15 only) |
+
+L3 cost, measured on the Task 7 validation set (37 cases, same L3 template, 1 rank x 9 at once, NACA 0012/4412/S809, alpha -4 to 18): mean 46 min, median 28 min, max 168 min per case. The 24 min above comes from three NACA 0012 cases at alpha 0/10/15, so it is a lower bound. 1,500 L3 cases therefore take about 128 h on the Mac at the mean (about 5 days), 77 h at the median and 67 h at 24 min. The spread is driven by near-stall cases: the 7 cases above 60 min are NACA 4412 at alpha 6-16 (including the two oscillating cases, 152 and 168 min, which ran the full 20,000 iterations) and NACA 0012 at alpha 17-18 (about 137 min each), and together they are half of the total wall time. The projection depends on how many near-stall cases the Phase 3 sampling contains. The Windows PC at about 2.2x (unmeasured) would take about 58 h at the mean and about 30 h at the lower bound.
 
 For random designs at L2, the plain-Roe benchmark gives 27-41 h for 1,500 cases (592 s mean, up to 947 s). Mean wall varied about 3x between cases, and alpha 16 (likely the slowest) was not run.
 
-**Recommendation.** Run Phase 3 on the Mac at 1 rank x 9 jobs, cold start, residual stop, in resumable chunks. At L2 that is about 1-2 nights. At L3 it is about 3 days, and then the Windows PC (i7-14700, 20 cores, about 2.2x by core count, unmeasured) becomes attractive. The final call is yours (section 7, item 2).
+**Recommendation.** Run Phase 3 on the Mac at 1 rank x 9 jobs, cold start, residual stop, in resumable chunks. At L2 that is about 24 h (1-2 nights). At L3 it is about 3-5 days on the Mac (67-128 h, 128 h at the measured validation mean), or about 30-58 h on the Windows PC (i7-14700, 20 cores, about 2.2x by core count, unmeasured), which then becomes attractive. The final call is yours (section 7, item 2).
 
 ---
 
@@ -233,10 +235,10 @@ For random designs at L2, the plain-Roe benchmark gives 27-41 h for 1,500 cases 
 
 ### Deferred minors (from the ledger; none changes a result)
 
-- Mesh: blunt-base corner spacing jump 38x to 15x from L1 to L4, and base drag is about 5% of Cd; wake first-cell step 1.49 per level vs 1.414; max aspect ratio about 1e6 in the base block near the outlet.
-- Runner: gmsh signal handler stays installed if `gmsh.initialize` itself raises; pidfile is never removed on exit; `run_polar_hf` defaults to `warm=True` while the dataset default is `warm=False`.
+- Mesh: blunt-base corner spacing jump 38x to 15x from L1 to L4, and base drag is about 5% of Cd; wake first-cell step 1.49 per level vs 1.414; max aspect ratio about 1.4e6.
+- Runner: gmsh signal handler stays installed if `gmsh.initialize` itself raises; (the pidfile and `run_polar_hf` defaults items were fixed in the final-review wave: pidfiles are removed at exit, and `run_polar_hf` now has the dataset defaults).
 - Benchmark: cell counts unverified; 3x3 selection bias (it was the slower config; the two lists differ); `winner()` bug on resumed stages; no results.parquet for partial data; the 1x9 table row shows full-12 means beside the matched-10 note; the Windows range is just the Mac range divided by 2.2.
-- Verification: failed cases still write JSON; template-file comment not added (it would change the template hash); legacy HF meta without a template hash resumes with a warning (only `hf_benchmark` is such a directory, plain Roe, do not resume it); `--report` skips the hash check; mesh parameters are not stored in meta.
+- Verification: failed cases still write JSON; template-file comment not added (it would change the template hash); legacy HF meta without a template hash resumes with a warning (only `hf_benchmark` is such a directory, plain Roe, do not resume it); `--report` skips the hash check; (fixed in the final-review wave: meta now stores a hash of `mesh.py` + `su2.py` and the SU2 version).
 - Validation: Ladson's three grit sets are pooled (per-grit Cl_max spread about 0.02); the "near" window is arbitrary when the reference peak is at the sweep end; Ladson points outside the XFOIL range are dropped; lower-bound flags are not on the sweep figures; some code paths (range/NaN/Cm, note logic) are untested; wall-clock line unverifiable.
 - Data: README may still quote the old "tripped, N grit" string (unchecked); `test_s809_fits_cst` has a fragile `coef is u`; one test mixes a grid-prefix assertion.
 - Tests: the slow tests were not re-run after Task 6's template change until this document; they pass (see the end of section 7).
@@ -252,12 +254,12 @@ Most important first.
    | Level | Cd bias at alpha 0 | at alpha 10 | at alpha 15 | Cl bias at alpha 10 | GCI_fine(Cd) at alpha 10 | Time |
    |---|---|---|---|---|---|---|
    | L2 | +0.6 counts | +9.2 (7.5%) | +24.6 | -0.63% | n/a | about 24 h |
-   | L3 | +0.2 | +4.4 (3.6%) | +12.1 | -0.33% | 4.48% | about 67 h |
-   | L4 | +0.1 | +2.1 | +5.9 | -0.17% | 2.15% | about 170 h |
+   | L3 | +0.2 | +4.4 (3.6%) | +12.1 | -0.33% | 4.48% | about 67-128 h (46 min mean on the validation cases) |
+   | L4 | +0.1 | +2.1 | +5.9 | -0.17% | 2.15% | about 170 h or more (NACA 0012 alpha 0-15 only) |
 
    The bias is smooth and same-signed, so a multi-fidelity model can learn some of it, but it is not constant. Production-level data: `data/raw/verify_naca0012/production_level.csv` (regenerate with `scripts/verify_naca0012.py --report`).
 
-2. **Phase 3 machine: Mac or Windows PC.** The numbers are in section 5. Mac: already set up, verified, about 1 night at L2 or about 3 days at L3. PC: about 2.2x by core count (an estimate, not a measurement), but needs WSL2/SU2 setup and re-verification. Which level you pick in item 1 mostly decides this.
+2. **Phase 3 machine: Mac or Windows PC.** The numbers are in section 5. Mac: already set up, verified, about 24 h (1-2 nights) at L2 or about 3-5 days (67-128 h) at L3. PC: about 2.2x by core count (an estimate, not a measurement): about 11 h at L2 and 30-58 h at L3, but it needs WSL2/SU2 setup and re-verification. Which level you pick in item 1 mostly decides this.
 
 3. **LOW_MACH_CORR template change.** An agent added `LOW_MACH_CORR= YES` mid-phase, after the Task 5 benchmark and after the slow tests were last run. It removed most of the spurious drag and agreed with plain Roe after extrapolation, but it is a numerics change in the template you did not approve. Check the table in section 3.3 and say whether you accept it.
 
@@ -269,11 +271,15 @@ Most important first.
 
 7. **Deferred minors.** The list is in section 6. None changes a number in this document; I suggest reading it once and striking anything you want fixed before Phase 3.
 
-8. **Push.** `phase2` is local only. Nothing has been pushed. Say when.
+8. **Oscillating-case rule for Phase 3.** Cases that do not converge are stored as window means with status `oscillating` or `max_iter`, and they cost the most (two validation cases took 152 and 168 min, 5-6x the median). Decide before generating data: keep them flagged, drop them from training, or cap iterations lower.
+
+9. **y+ slightly above 1 at high alpha / S809.** Accept y+ up to about 1.2 at L3 (SA tolerates it), or lower `YPLUS_L4` (cost: more cells, and the verification runs would have to be redone).
+
+10. **Push.** `phase2` is local only. Nothing has been pushed. Say when.
 
 Also worth a look in the figures: `naca0012_grid_convergence.png` (are the three finest levels on a straight line vs 1/N, with the TMR band hit?), `naca0012_validation.png` (stall region past 17 deg), `naca4412_cp_a13.87.png` (suction side separation vs Coles & Wadcock).
 
 ### Verification at the time of writing
 
-- `pytest -q`: 137 passed, 8 deselected.
-- `pytest -m slow -q`: 8 passed, 137 deselected in 9 min 21 s, run after the LOW_MACH_CORR template change. The slow-test bounds held with the new template (no failures, nothing loosened).
+- `pytest -q`: 141 passed (after the final-review fix wave), 8 deselected.
+- `pytest -m slow -q`: 8 passed, 137 deselected (before the final-review wave; not re-run) in 9 min 21 s, run after the LOW_MACH_CORR template change. The slow-test bounds held with the new template (no failures, nothing loosened).

@@ -61,7 +61,7 @@ def fake(monkeypatch):
 
 
 def test_sweep_order_and_warm_start_chain(fake, tmp_path):
-    df = run_polar_hf(load_named("naca0012"), 6e6, np.array([4.0, -2.0, 0.5, 2.0, -4.0]), 1, tmp_path)
+    df = run_polar_hf(load_named("naca0012"), 6e6, np.array([4.0, -2.0, 0.5, 2.0, -4.0]), 1, tmp_path, warm=True)
     seq = [(a, r.parent.name if r else None) for a, r, _ in fake["calls"]]
     assert seq == [(0.5, None), (2.0, "a0.5"), (4.0, "a2"), (-2.0, "a0.5"), (-4.0, "a-2")]
     assert list(df.alpha) == [-4.0, -2.0, 0.5, 2.0, 4.0]
@@ -73,7 +73,7 @@ def test_sweep_order_and_warm_start_chain(fake, tmp_path):
 
 def test_failed_neighbour_cold_starts(fake, tmp_path):
     fake["fail"] = {2.0}
-    df = run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0, 4.0, 6.0]), 1, tmp_path)
+    df = run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0, 4.0, 6.0]), 1, tmp_path, warm=True)
     seq = [(a, r.parent.name if r else None) for a, r, _ in fake["calls"]]
     assert seq == [(0.0, None), (2.0, "a0"), (4.0, None), (6.0, "a4")]
     assert list(df.status) == ["converged", "diverged", "converged", "converged"]
@@ -88,13 +88,13 @@ def test_missing_restart_file_cold_starts(fake, tmp_path, monkeypatch):
         return r
 
     monkeypatch.setattr(pipeline, "run_case", no_restart)
-    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path)
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path, warm=True)
     assert [r for _, r, _ in fake["calls"]] == [None, None]
 
 
 def test_stop_and_warm_passed_through(fake, tmp_path):
-    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path / "a")
-    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path / "b", stop="residual", warm=False)
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path / "a", stop="coeffs", warm=True)
+    run_polar_hf(load_named("naca0012"), 6e6, np.array([0.0, 2.0]), 1, tmp_path / "b")  # defaults = dataset's
     build_hf_dataset(make_cases(1), tmp_path / "c", level=1, ranks=1, jobs=1)  # dataset defaults: cold, residual
     build_hf_dataset(make_cases(1), tmp_path / "d", level=1, ranks=1, jobs=1, warm=True, stop="coeffs")
     assert fake["stops"] == ["coeffs"] * 2 + ["residual"] * 4 + ["coeffs"] * 2
@@ -109,11 +109,11 @@ def test_resume_refuses_changed_warm(fake, tmp_path):
     assert not list(tmp_path.glob("*.tmp"))
 
 
-def test_cli_writes_pidfile(tmp_path):
+def test_cli_pidfile_removed_at_exit(tmp_path):
     script = Path(__file__).parents[1] / "scripts" / "run_hf.py"
     r = subprocess.run([sys.executable, str(script), "--cases", str(tmp_path / "missing.parquet"), "--out",
                         str(tmp_path / "o"), "--level", "1", "--pidfile", str(tmp_path / "pid")], capture_output=True)
-    assert r.returncode != 0 and int((tmp_path / "pid").read_text()) > 0
+    assert r.returncode != 0 and not (tmp_path / "pid").exists()
 
 
 def test_core_budget_enforced(tmp_path):
@@ -147,13 +147,14 @@ def test_resume_refuses_changed_parameters(fake, tmp_path):
         build_hf_dataset(make_cases(1), tmp_path, level=2, ranks=1, jobs=1)
 
 
-def test_all_error_polar_not_written(fake, tmp_path, monkeypatch):
+def test_all_error_polar_written_with_error_status(fake, tmp_path, monkeypatch):
     def boom(*a, **kw):
         raise RuntimeError("mesh failed")
 
     monkeypatch.setattr(pipeline, "build_cmesh", boom)
-    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)  # logged, not raised; retried on rerun
-    assert not list(tmp_path.glob("shard_*.parquet"))
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)  # logged, not raised; recorded
+    df = load_hf_dataset(tmp_path)
+    assert len(df) == 2 and (df.status == "error").all()
 
 
 def _alive(pids):
@@ -172,7 +173,9 @@ def test_sigterm_leaves_no_solver_processes(tmp_path, jobs):
 import sys
 sys.path.insert(0, {str(Path(__file__).parent)!r})
 from test_pipeline import make_cases
+from airfoilnet.hf import pipeline
 from airfoilnet.hf.pipeline import build_hf_dataset
+pipeline.su2_version = lambda: "fake"  # the fake solver would hang on --help
 build_hf_dataset(make_cases(2), {str(tmp_path / "out")!r}, level=1, ranks=2, jobs={jobs})
 """
     p = subprocess.Popen([sys.executable, "-c", code], env={**os.environ, "AIRFOILNET_SU2": str(fake)})
@@ -207,7 +210,7 @@ def test_warm_start_matches_cold(tmp_path, stop):     # Review Focus 4
     naca0012 = load_named("naca0012")
     t0 = time.perf_counter()
     warm = run_polar_hf(naca0012, 6e6, np.array([0.0, 2.0, 4.0]), 1, tmp_path / "w", ranks=4,
-                        stop=stop).set_index("alpha")
+                        stop=stop, warm=True).set_index("alpha")
     t_warm = time.perf_counter() - t0
     mesh_L1 = build_cmesh(naca0012, 6e6, 1, tmp_path / "m.su2").path
     cold = run_case(mesh_L1, 6e6, 4.0, tmp_path / "c", ranks=4, stop=stop)
@@ -272,3 +275,36 @@ def test_resume_accepts_legacy_meta_without_template_hash(fake, tmp_path, caplog
     mf.write_text(json.dumps({k: v for k, v in json.loads(mf.read_text()).items() if k != "template_sha256"}))
     build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
     assert "legacy" in caplog.text
+
+
+def test_resume_refuses_changed_mesh_or_solver_code(fake, tmp_path, monkeypatch):
+    import airfoilnet.hf.pipeline as pl
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    meta = json.loads((tmp_path / "meta.json").read_text())
+    assert meta["code_sha256"] == pl.code_sha256() and meta["su2_version"].startswith("SU2")
+    monkeypatch.setattr(pl, "code_sha256", lambda: "changed")
+    with pytest.raises(ValueError, match="code_sha256"):
+        build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    monkeypatch.undo()
+    monkeypatch.setattr(pl, "su2_version", lambda: "SU2 v0.0")
+    with pytest.raises(ValueError, match="su2_version"):
+        build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+
+
+def test_legacy_meta_without_code_keys_resumes_with_warning(fake, tmp_path, caplog):
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    mf = tmp_path / "meta.json"
+    mf.write_text(json.dumps({k: v for k, v in json.loads(mf.read_text()).items()
+                              if k not in ("code_sha256", "su2_version")}))
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    assert "code_sha256" in caplog.text
+
+
+def test_pidfile_removed_at_exit_only_if_ours(tmp_path):
+    code = ("import sys; from pathlib import Path; from airfoilnet.hf.pipeline import write_pidfile\n"
+            "write_pidfile(Path(sys.argv[1]))\n"
+            "if len(sys.argv) > 2: Path(sys.argv[1]).write_text('1')\n")
+    mine, other = tmp_path / "a.pid", tmp_path / "b.pid"
+    subprocess.run([sys.executable, "-c", code, str(mine)], check=True)
+    subprocess.run([sys.executable, "-c", code, str(other), "replace"], check=True)
+    assert not mine.exists() and other.read_text() == "1"
