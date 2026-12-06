@@ -12,3 +12,16 @@ def test_gci_recovers_second_order():
 
 def test_gci_flags_oscillatory_convergence():
     assert gci([1.0, 1.1, 0.95], [400000, 200000, 100000])["monotonic"] is False
+
+
+@pytest.mark.parametrize("p", [0.8, 1.32, 2.0, 3.45])
+def test_gci_unequal_ratios_recover_order(p):
+    n = np.array([4e5, 2e5, 2.5e4])  # r21 = 1.41, r32 = 2.83 (r32 / r21 = 2)
+    h = (n[0] / n) ** 0.5
+    out = gci(1 + 0.1 * h**p, n.astype(int))
+    assert out["converged"] and out["p"] == pytest.approx(p, rel=1e-6) and out["f_ext"] == pytest.approx(1.0, rel=1e-9)
+
+
+def test_gci_zero_fine_value_gives_nan_relative_gci():
+    out = gci([0.0, 0.01, 0.03], [400000, 200000, 100000])
+    assert np.isnan(out["gci_fine"]) and np.isfinite(out["p"])

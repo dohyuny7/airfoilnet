@@ -5,6 +5,7 @@ when that neighbour converged (and the file exists), otherwise it cold-starts. S
 once no case will restart from them; history, surface CSV and su2.log stay in work/<case_key>/a<alpha>/.
 """
 import hashlib
+import json
 import logging
 import multiprocessing as mp
 import re as regex
@@ -17,7 +18,7 @@ import pandas as pd
 
 from airfoilnet.geometry.cst import cst_coords
 from airfoilnet.hf.mesh import build_cmesh
-from airfoilnet.hf.su2 import run_case
+from airfoilnet.hf.su2 import TEMPLATE, run_case
 from airfoilnet.lf.dataset import _die, _worker_init, check_meta, load_lf_dataset, write_shard
 from airfoilnet.tools import su2_path
 
@@ -29,6 +30,24 @@ CASE_COLS = ["design_id", "split", *[f"c{k}" for k in range(14)], "re"]
 COLS = CASE_COLS + POLAR_COLS + ["level", "model"]
 
 load_hf_dataset = load_lf_dataset  # same shard naming and (design_id, re, alpha) duplicate guard
+
+
+def template_sha256() -> str:
+    """Hash of su2_template.cfg: a resume must not mix results from different numerics."""
+    return hashlib.sha256(TEMPLATE.read_bytes()).hexdigest()
+
+
+def legacy_meta(out_dir: Path, meta: dict) -> dict:
+    """meta, minus template_sha256 if out_dir's meta.json predates that key (Task 6 fix).
+
+    Legacy directories resume (with a warning) instead of failing, so runs started before the key existed can
+    finish; their template cannot be verified. Any other mismatch still fails in check_meta.
+    """
+    mf = Path(out_dir) / "meta.json"
+    if mf.exists() and "template_sha256" not in json.loads(mf.read_text()):
+        log.warning("%s has no template_sha256 (legacy): resuming without checking su2_template.cfg", mf)
+        return {k: v for k, v in meta.items() if k != "template_sha256"}
+    return meta
 
 
 def run_polar_hf(coords: np.ndarray, re: float, alphas: np.ndarray, level: int, workdir: Path, ranks: int = 1,
@@ -90,9 +109,9 @@ def build_hf_dataset(cases: pd.DataFrame, out_dir: Path, level: int, ranks: int,
     out_dir.mkdir(parents=True, exist_ok=True)
     table = cases.assign(alphas=cases.alphas.map(lambda a: [float(x) for x in a])).to_json(
         orient="records", double_precision=15)
-    check_meta(out_dir, {"level": level, "model": MODEL, "max_iter": max_iter, "stop": stop, "warm": warm,
-                         "n_cases": len(cases),
-                         "cases_sha256": hashlib.sha256(table.encode()).hexdigest()})
+    meta = {"level": level, "model": MODEL, "max_iter": max_iter, "stop": stop, "warm": warm, "n_cases": len(cases),
+            "cases_sha256": hashlib.sha256(table.encode()).hexdigest(), "template_sha256": template_sha256()}
+    check_meta(out_dir, legacy_meta(out_dir, meta))
     shard = lambda key: out_dir / f"shard_{key}.parquet"
     tasks = [(case, level, ranks, max_iter, stop, warm, out_dir / "work" / case["case_key"])
              for case in cases.to_dict("records") if not shard(case["case_key"]).exists()]

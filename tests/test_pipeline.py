@@ -1,3 +1,4 @@
+import json
 import os
 import signal
 import subprocess
@@ -252,3 +253,22 @@ def test_failed_alpha_does_not_stop_sweep(tmp_path, monkeypatch):
     assert list(df.alpha) == [0.0, 2.0, 4.0] and df.status[1] == "diverged"
     assert [a for a, _ in calls] == [0.0, 2.0, 4.0] and calls[2][1] is None  # alpha 4 ran, cold
     assert np.isfinite(df.cl[2]) and df.iters[2] == 300
+
+
+def test_resume_refuses_changed_template(fake, tmp_path, monkeypatch):
+    import airfoilnet.hf.pipeline as pl
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    assert json.loads((tmp_path / "meta.json").read_text())["template_sha256"] == pl.template_sha256()
+    other = tmp_path / "other.cfg"
+    other.write_text(pl.TEMPLATE.read_text() + "\n% changed\n")
+    monkeypatch.setattr(pl, "TEMPLATE", other)
+    with pytest.raises(ValueError, match="template_sha256"):
+        build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+
+
+def test_resume_accepts_legacy_meta_without_template_hash(fake, tmp_path, caplog):
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    mf = tmp_path / "meta.json"
+    mf.write_text(json.dumps({k: v for k, v in json.loads(mf.read_text()).items() if k != "template_sha256"}))
+    build_hf_dataset(make_cases(1), tmp_path, level=1, ranks=1, jobs=1)
+    assert "legacy" in caplog.text
