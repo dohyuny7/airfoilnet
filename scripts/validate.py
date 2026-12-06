@@ -122,6 +122,8 @@ def table():
         rans, xfo = load(tag)
         if rans.empty:
             continue
+        bad = ", ".join(f"{r.alpha:g} ({r.status})" for r in rans[rans.status != "converged"].itertuples())
+        flag = f"non-converged SU2 alpha: {bad}" if bad else ""
         srcs = {"SU2 SA L3": rans, "XFOIL 0.01/0.10": xfo.get("t"), "XFOIL 0.05/0.05": xfo.get("t05")}
         for rname, ref in _refs(tag).items():
             for sname, s in srcs.items():
@@ -130,22 +132,27 @@ def table():
                 single = len(ref) == 1  # one reference point: report it as the "near" (13.87 deg) error only
                 e = curve_errors(s, ref, amax=10, near_span=4)
                 rows.append({"set": tag, "ref": rname, "source": sname, **{k: v for k, v in e.items()
-                             if not (single and k.endswith("_lo"))}})
+                             if not (single and k.endswith("_lo"))}, "note": flag if sname.startswith("SU2") else ""})
         for sname, s in srcs.items():
             if s is None:
                 continue
+            if len(s) < 3:  # single point (n4412_tmr): not a Cl_max
+                continue
             c, a = clmax(s.dropna(subset=["cl"]))
-            rows.append({"set": tag, "ref": "Cl_max", "source": sname, "clmax": c, "alpha_clmax": a})
+            note = "LOWER BOUND: peak at last alpha, unbracketed" if a >= s.alpha.max() else ""
+            if sname.startswith("SU2") and a in set(rans.alpha[rans.status != "converged"]):
+                note += "; peak point oscillating (window mean)"
+            rows.append({"set": tag, "ref": "Cl_max", "source": sname, "clmax": c, "alpha_clmax": a, "note": note})
         for rname, ref in _refs(tag).items():
             if len(ref) > 2:
                 c, a = clmax(ref)
                 rows.append({"set": tag, "ref": "Cl_max", "source": rname, "clmax": c, "alpha_clmax": a})
         if tag == "s809" and srcs["XFOIL 0.01/0.10"] is not None:  # no experiment: RANS vs XFOIL only
             e = curve_errors(rans, srcs["XFOIL 0.01/0.10"], amax=10, near_span=4)
-            rows.append({"set": tag, "ref": "XFOIL 0.01/0.10 (no exp data)", "source": "SU2 SA L3", **e})
+            rows.append({"set": tag, "ref": "XFOIL 0.01/0.10 (no exp data)", "source": "SU2 SA L3", **e, "note": flag})
         if tag == "n4412_re3" and srcs["XFOIL 0.01/0.10"] is not None:
             e = curve_errors(rans, srcs["XFOIL 0.01/0.10"], amax=10, near_span=4)
-            rows.append({"set": tag, "ref": "XFOIL 0.01/0.10 (no exp data)", "source": "SU2 SA L3", **e})
+            rows.append({"set": tag, "ref": "XFOIL 0.01/0.10 (no exp data)", "source": "SU2 SA L3", **e, "note": flag})
     t = pd.DataFrame(rows)
     FIG.mkdir(parents=True, exist_ok=True)
     t.to_csv(FIG / "validation_errors.csv", index=False)
@@ -199,7 +206,7 @@ def cp_figure():
     ax.plot(e.x, e.cp, "k^", mfc="none", ms=4, label="Coles & Wadcock exp (tripped)")
     ax.plot(c.x, c.cp, "-", lw=0.8, color="C1", label="TMR CFL3D SA 897x257")
     ax.invert_yaxis(); ax.set_xlabel("x/c"); ax.set_ylabel("Cp"); ax.legend(); ax.grid(alpha=0.3)  # noqa: E702
-    ax.set_title("NACA 4412, alpha 13.87, Re 1.52e6, M 0.09")
+    ax.set_title("NACA 4412, alpha 13.87, Re 1.52e6, M 0.09\nSU2: final-iterate snapshot of a NON-converged (oscillating) case", fontsize=9)
     fig.savefig(FIG / "naca4412_cp_a13.87.png", dpi=150)
     plt.close(fig)
 

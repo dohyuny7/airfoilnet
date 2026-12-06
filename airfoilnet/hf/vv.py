@@ -26,5 +26,5 @@ def curve_errors(src: pd.DataFrame, ref: pd.DataFrame, amax: float = 10.0, near_
                 continue
             ok = r[c].notna()
             ss = s.dropna(subset=[c])
-            out[f"{c}_{tag}"] = (k * (np.interp(r.alpha[ok], ss.alpha, ss[c]) - r[c][ok])).mean() if ok.any() else np.nan
+            out[f"{c}_{tag}"] = (k * (np.interp(r.alpha[ok], ss.alpha, ss[c]) - r[c][ok])).mean() if ok.any() and len(ss) else np.nan
     return out
