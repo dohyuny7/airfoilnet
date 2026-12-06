@@ -19,7 +19,7 @@ Throughput methods (labelled):
 - 3x3, measured: no stage wall was recorded. The stage start is the mtime of its `meta.json` (1796497925, which equals the 1x9 start + 1193.6 s, consistent). The last finished shard is at 1796500559, so 10 cases in 2634 s. Two cases (d8005, Re 6e6, alpha 0 and 14) were still running when stopped, so this slightly underestimates, and a mtime-derived time has about 1 s resolution.
 - 3x3, ideal-packing: 3600 x 3 / mean per-case wall (696 s), over the 10 finished cases.
 
-Note: the 3x3 cases ran 2.5x more iterations per case (mean 6455 vs 2589) to reach the same residual stop, with matching coefficients to ~1e-5 relative (e.g. d1307 Re 1e6 alpha 14 cl 1.238105 vs 1.238108). Per-iteration cost fell from ~239 ms to ~109 ms, so 3 ranks give about 2.2x speedup per iteration but lose it to the extra iterations, and never recover the 3x lost from running 3 jobs instead of 9. Partitioned multigrid/linear-solver convergence is the likely cause; I did not diagnose it.
+Note: on the 10 cases both configs finished, 3x3 ran 2.73x more iterations per case (mean 6455 vs 2364 at 1x9; mean wall 696 s vs 589 s) to reach the same residual stop, with matching coefficients to ~1e-5 relative (e.g. d1307 Re 1e6 alpha 14 cl 1.238105 vs 1.238108). Per-iteration cost fell from ~239 ms to ~109 ms, so 3 ranks give about 2.2x speedup per iteration but lose it to the extra iterations, and never recover the 3x lost from running 3 jobs instead of 9. Partitioned multigrid/linear-solver convergence is the likely cause; I did not diagnose it.
 
 ## Ranking
 
@@ -36,7 +36,14 @@ Assumptions: Phase 3 is ~1,500 single-alpha cases (500-800 training points plus 
 | Measured (conservative) | 36.2 | ~41 h |
 | Ideal packing | 54.8 | ~27 h |
 
-Plan for 30-45 h on this Mac at L2. Scaling to the Windows PC (i7-14700, 20 cores) by core count (9 -> 20 slots, ~2.2x) would give roughly 12-20 h; this is an estimate only, not measured, and ignores clock, memory-bandwidth and P/E-core differences. L3 (~99k cells) and L4 (~199k) costs were not measured; Task 6's grid study should supply them. As a rough prior only, wall scales at least with cell count (~2x per level) and with more iterations, so L3 could be 2x or more of the L2 figures.
+Plan for 30-45 h on this Mac at L2. This is a planning estimate, not an uncertainty bound: it rests on 2 designs and alpha 0/8/14 only (mean 1x9 wall by alpha: 580 / 439 / 756 s; alpha 16, likely the slowest, was not run), so the real figure could fall outside it. Scaling to the Windows PC (i7-14700, 20 cores) by core count (9 -> 20 slots, ~2.2x) would give roughly 12-20 h; this is an estimate only, not measured, and ignores clock, memory-bandwidth and P/E-core differences. L3 (~99k cells) and L4 (~199k) costs were not measured; Task 6's grid study should supply them. As a rough prior only, wall scales at least with cell count (~2x per level) and with more iterations, so L3 could be 2x or more of the L2 figures.
+
+## Machine recommendation (Phase 3)
+
+Recommendation: run Phase 3 on the Mac at 1x9, in chunks over roughly 2 nights (about 27-41 h of compute at L2, resumable shards), and keep the PC as an option if L3 turns out to be needed.
+- Mac: already set up and verified (Phase 2 was run here because remote-controlling the PC was too much overhead). Cost: sustained 9-core load for 1-2 days, with thermal and noise concerns; run in chunks with breaks if it runs hot.
+- Windows PC (i7-14700, 20 cores): estimated ~12-20 h at L2 (core-count scaling only, unmeasured) and better for long hot runs, but needs WSL2/SU2 setup, a re-verification of the pipeline and remote-control overhead.
+- If Task 6 picks L3 or finer, the Mac time grows to 2x or more and the PC becomes more attractive. The final call is the user's.
 
 ## Recommended production configuration
 
