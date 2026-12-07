@@ -1,8 +1,32 @@
 # airfoilnet: multi-fidelity airfoil aerodynamics
 
-**Status: Phase 1 complete (awaiting review).** Low-fidelity XFOIL dataset: 10,000 CST airfoils x 3 Re (1-6M) x 23 alpha (-4 to 18 deg) in two transition modes, 1.38M points. Tripped: 96.6% converged, 94.9% usable; free (Ncrit 9): 94.2% converged, 87.5% usable. Review doc: [docs/reviews/phase1.md](docs/reviews/phase1.md). Next: SU2 RANS pipeline and V&V (Phase 2).
+Train on many cheap XFOIL runs plus a few RANS runs, and predict airfoil Cl, Cd, Cm at RANS-level accuracy.
 
-**Phase 2 (awaiting review):** SU2 RANS pipeline verified on NACA 0012 vs NASA TMR (extrapolated Cl -0.03%, Cd +0.19 counts at alpha 10; no mesh level within 1 count, L3 GCI 4.5% vs 2% limit); vs Ladson Cl_max 1.65 vs 1.64, Cd +5.6 counts at alpha<=10; about 24/67/170 h for 1,500 cases at L2/L3/L4 on the Mac. Review: [docs/reviews/phase2.md](docs/reviews/phase2.md).
+## Status
+
+| Phase | What | State |
+|---|---|---|
+| 1 | XFOIL low-fidelity dataset | Done, awaiting review: [docs/reviews/phase1.md](docs/reviews/phase1.md) |
+| 2 | SU2 RANS pipeline, verification and validation | Done, awaiting review: [docs/reviews/phase2.md](docs/reviews/phase2.md) |
+| 3 | SU2 high-fidelity dataset (about 1,500 cases) | Not started; waits on the mesh level and machine decisions in the Phase 2 review, section 7 |
+| 4+ | Multi-fidelity model, design study | Not started |
+
+## Results so far
+
+**Phase 1, XFOIL dataset.** 10,000 CST airfoils x 3 Re (1-6M) x 23 alpha (-4 to 18 deg) in two transition modes, 1.38M points. Tripped: 96.6% converged, 94.9% usable. Free transition (Ncrit 9): 94.2% converged, 87.5% usable.
+
+**Phase 2, SU2 pipeline.** Gmsh structured C-mesh in four levels (L1-L4, about 25k/49k/98k/197k cells), SU2 8.6.0 with the SA turbulence model.
+
+- Verification, NACA 0012 vs NASA TMR at Re 6M: the grid-extrapolated result is within 0.03% on Cl and 0.2 counts on Cd at alpha 10, with observed order about 2.
+- No single mesh level meets the 1-count drag target at alpha 10: L2 is +9.2 counts, L3 +4.4, L4 +2.1. L3 GCI is 4.5% against a 2% limit. L3 is the provisional production level.
+- Validation, NACA 0012 vs Ladson's tripped wind-tunnel data, alpha <= 10: Cl +0.016, Cd +5.6 counts. Cl_max 1.648 vs 1.635 measured; XFOIL gives at least 1.74. Neither code captures the abrupt stall at 18 deg and above.
+- NACA 4412 vs NASA's reference CFD: within 0.022 on Cl and 2.2 counts on Cd. S809: SU2 vs XFOIL only, no experimental data in the repo.
+- Cost for 1,500 cases on the Mac (9 single-core jobs): about 24 h at L2, 67-128 h at L3, 170 h at L4.
+
+Details: [phase2_validation.md](docs/reviews/phase2_validation.md), [phase2_benchmark.md](docs/reviews/phase2_benchmark.md).
+
+![NACA 0012 grid convergence](docs/figures/phase2/naca0012_grid_convergence.png)
+![NACA 0012 validation vs Ladson](docs/figures/phase2/naca0012_validation.png)
 
 ## Problem
 RANS CFD is trustworthy but expensive; XFOIL is cheap but wrong near stall and on drag. Design needs thousands of evaluations. Can a model trained on many XFOIL runs plus a small number of RANS runs give RANS-level accuracy at XFOIL cost, and does that change which airfoil a designer picks?
@@ -18,3 +42,28 @@ Within X% of RANS on Cd using N CFD runs (K times fewer than a RANS-only model n
 
 ## Setup
 See [docs/setup.md](docs/setup.md). Then `pip install -e '.[dev]'`, `python scripts/check_tools.py`, `pytest`.
+
+Slow tests (L3/L4 meshes, about 9 min): `pytest -m slow`.
+
+## Running
+
+Each script's docstring has the full command, including how to run it in the background and stop it. All are resumable.
+
+| Script | Does |
+|---|---|
+| `scripts/build_lf_dataset.py` | XFOIL dataset (Phase 1) |
+| `scripts/verify_naca0012.py` | NACA 0012 grid-convergence study vs NASA TMR; `--report` rebuilds the table and figures |
+| `scripts/validate.py` | SU2 vs XFOIL vs experiment; `--report` rebuilds the error table and figures |
+| `scripts/benchmark_su2.py` | SU2 wall-time benchmark |
+| `scripts/run_hf.py` | SU2 dataset from a cases table (Phase 3) |
+
+SU2 runs: keep ranks x jobs <= 9 on the Mac; 1 rank x 9 jobs is the fastest measured setup.
+
+## Layout
+
+- `airfoilnet/geometry/`: CST parameterization, NACA and named airfoils, sampling
+- `airfoilnet/lf/`: XFOIL runner and dataset builder
+- `airfoilnet/hf/`: mesh, SU2 runner, pipeline, GCI, validation metrics
+- `data/reference/`: NASA TMR and experimental reference data
+- `data/raw/`: run output (git-ignored)
+- `docs/reviews/`: per-phase review docs
