@@ -27,7 +27,8 @@ from airfoilnet.lf.dataset import _die, _worker_init, check_meta, load_lf_datase
 from airfoilnet.tools import su2_path
 
 log = logging.getLogger(__name__)
-MAX_CORES = 9  # ranks x jobs: the 10-core machine keeps one core for the OS and the parent
+MAX_CORES = int(os.environ.get("AIRFOILNET_MAX_CORES", 9))  # ranks x jobs; default 9 = the 10-core Mac minus one
+# for the OS and the parent. Set AIRFOILNET_MAX_CORES on a bigger machine (e.g. the 20-core PC).
 MODEL = "SA"
 POLAR_COLS = ["alpha", "cl", "cd", "cm", "converged", "status", "iters", "wall_s", "yplus_max"]
 CASE_COLS = ["design_id", "split", *[f"c{k}" for k in range(14)], "re"]
