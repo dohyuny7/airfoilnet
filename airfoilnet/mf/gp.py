@@ -8,6 +8,7 @@ import math
 
 import numpy as np
 import torch
+from scipy.optimize import minimize
 
 
 def _matern52(a, b, ls):
@@ -48,19 +49,23 @@ class GP:
         t = lambda a: torch.as_tensor(np.asarray(a), dtype=torch.double)
         self.x, self.h, self.m, self.s = t(x), t(h), float(np.mean(y)), max(float(np.std(y)), 1e-9)
         self.y = (t(y) - self.m) / self.s
-        p = torch.cat([self.prior, torch.tensor([0.0, -3.0], dtype=torch.double)]).requires_grad_()
-        opt = torch.optim.LBFGS([p], max_iter=100, line_search_fn="strong_wolfe")
+        q = len(self.prior)
+        p0 = np.r_[self.prior.numpy(), 0.0, -3.0]
 
-        def closure():
-            opt.zero_grad()
-            loss = self._loss(p)
-            loss.backward()
-            return loss
+        def loss(p):
+            p = torch.tensor(p, requires_grad=True)
+            f = self._loss(p)
+            f.backward()
+            return f.item(), p.grad.numpy()
 
-        opt.step(closure)
-        if not torch.isfinite(p).all():
-            raise RuntimeError("GP hyperparameter fit diverged")
-        self.p = p.detach()
+        # bounded: an unbounded line search can jump to a signal/noise ratio where the covariance is singular
+        bounds = [(v - 4, v + 4) for v in p0[:q]] + [(-5, 3), (-7, 1)]
+        threads = torch.get_num_threads()
+        torch.set_num_threads(1)  # these matrices are small: on 4 threads the fit was 5 to 40 times slower
+        try:
+            self.p = torch.as_tensor(minimize(loss, p0, jac=True, method="L-BFGS-B", bounds=bounds).x)
+        finally:
+            torch.set_num_threads(threads)
         self.lk, self.kh, self.lh, self.beta = self._solve(self.p)
         self.alpha = torch.cholesky_solve(self.y[:, None] - self.h @ self.beta, self.lk)
         return self
