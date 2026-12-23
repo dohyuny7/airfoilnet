@@ -1,9 +1,9 @@
 import pytest
 
 pytest.importorskip("torch")
+
 import numpy as np
 import pandas as pd
-import pytest
 
 from airfoilnet.geometry.sampling import BOUNDS
 from airfoilnet.mf.data import C, features, targets
