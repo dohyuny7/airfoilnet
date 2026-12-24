@@ -8,7 +8,7 @@ import pandas as pd
 from airfoilnet.geometry.sampling import BOUNDS
 from airfoilnet.mf.data import C, features, targets
 from airfoilnet.mf.gp import GP
-from airfoilnet.mf.models import MODELS, airfoil_folds
+from airfoilnet.mf.models import MODELS, Calibration, airfoil_folds
 from airfoilnet.mf.surrogate import LFSurrogate
 
 
@@ -91,13 +91,13 @@ def test_folds_never_split_an_airfoil():
 
 
 def test_gp_group_formula_matches_refitting():
-    """held_out_z (closed form) equals conditioning on the other groups with the same hyperparameters."""
+    """held_out (closed form) equals conditioning on the other groups with the same hyperparameters."""
     rng = np.random.default_rng(0)
     x, g = rng.uniform(-1, 1, (24, 2)), np.repeat(np.arange(4), 6)
     h = np.column_stack([np.ones(24), x[:, 0]])
     y = np.sin(2 * x[:, 0]) + x[:, 1] + 0.05 * rng.normal(size=24)
     gp = GP([0, 1]).fit(x, h, y)
-    z = gp.held_out_z(g)
+    res, var = gp.held_out(g)
     sub = GP([0, 1])
     k = g != 2
     sub.x, sub.h, sub.y, sub.m, sub.s, sub.p = gp.x[k], gp.h[k], gp.y[k], gp.m, gp.s, gp.p
@@ -105,4 +105,16 @@ def test_gp_group_formula_matches_refitting():
     import torch
     sub.alpha = torch.cholesky_solve(sub.y[:, None] - sub.h @ sub.beta, sub.lk)
     mean, std = sub.predict(x[~k], h[~k])
-    assert np.allclose((y[~k] - mean) / std, z[~k], rtol=1e-4)
+    assert np.allclose(mean - y[~k], res[~k], rtol=1e-4) and np.allclose(std**2, var[~k], rtol=1e-4)
+
+
+def test_calibration_follows_alpha_and_ignores_a_few_outliers():
+    """Errors 20 times larger at high alpha, plus 2% gross misses: each regime still gets about its own width."""
+    rng = np.random.default_rng(0)
+    alpha = rng.uniform(-4, 18, 600)
+    true = 0.01 * np.exp(3 * np.clip((alpha - 7) / 11, 0, 1))
+    res = true * rng.normal(size=600)
+    res[rng.choice(600, 12, replace=False)] = 2.0
+    std = Calibration().fit(res, np.zeros(600), alpha).std(np.zeros(600), alpha)
+    for m in (alpha < 5, alpha > 13):
+        assert 0.7 < np.median(std[m] / true[m]) < 1.8

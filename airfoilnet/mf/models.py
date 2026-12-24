@@ -14,7 +14,7 @@ import pandas as pd
 import torch
 from scipy.optimize import minimize
 
-from airfoilnet.mf.data import features, targets
+from airfoilnet.mf.data import ALPHA_HALF, ALPHA_MID, features, targets
 from airfoilnet.mf.gp import GP
 from airfoilnet.mf.nets import EnsembleMLP, train_members
 
@@ -30,12 +30,35 @@ def airfoil_folds(ids: np.ndarray, k: int, seed: int) -> np.ndarray:
     return fold[np.searchsorted(u, ids)]
 
 
-def _calibrate(res: np.ndarray, var: np.ndarray) -> tuple[float, float]:
-    """(a, b) of std^2 = a var + b, by Gaussian likelihood on held-out residuals."""
-    s2 = max(np.mean(res**2), 1e-12)
-    nll = lambda p: np.mean(np.log(v := np.exp(p[0]) * var + np.exp(p[1]) * s2) + res**2 / v)
-    p = minimize(nll, [0.0, -1.0], method="Nelder-Mead", bounds=[(-10, 10), (-10, 5)]).x
-    return float(np.exp(p[0])), float(np.exp(p[1]) * s2)
+class Calibration:
+    """std^2 = exp(a) var + exp(q(alpha)), q quadratic: errors near stall are far larger than in attached flow, and one
+    constant fitted to both makes attached-flow bands much too wide. Fitted by Gaussian likelihood on held-out
+    residuals, clipped at CLIP robust sigmas in each alpha band so a few stall misses do not set the width everywhere.
+    """
+    CLIP = 4.0
+
+    def fit(self, res: np.ndarray, var: np.ndarray, alpha: np.ndarray) -> "Calibration":
+        self.s2 = max(np.mean(res**2), 1e-12)
+        order = np.argsort(alpha, kind="stable")
+        res = res.copy()
+        for i in np.array_split(order, max(min(6, len(res) // 20), 1)):
+            lim = self.CLIP * 1.4826 * np.median(np.abs(res[i]))
+            if lim > 0:
+                res[i] = np.clip(res[i], -lim, lim)
+
+        def nll(p):
+            v = self._var(p, var, alpha)
+            return np.mean(np.log(v / self.s2) + res**2 / v) + 1e-2 * np.sum(p**2)  # weak prior: few-point budgets
+
+        self.p = minimize(nll, np.zeros(4), method="L-BFGS-B", bounds=[(-8, 8)] * 4).x
+        return self
+
+    def _var(self, p, var, alpha):
+        t = np.clip((alpha - ALPHA_MID) / ALPHA_HALF, -1, 1)
+        return np.exp(p[0]) * var + self.s2 * np.exp(np.clip(p[1] + p[2] * t + p[3] * t**2, -12, 6))
+
+    def std(self, var: np.ndarray, alpha: np.ndarray) -> np.ndarray:
+        return np.sqrt(self._var(self.p, var, alpha))
 
 
 class _Net:
@@ -81,12 +104,14 @@ class _Net:
         train_members(self.net, x, self._t((r - self.shift) / self.scale), ~v, v, seed=seed, **self._train_args())
         p = self._members(df)
         oof = np.stack([p[held[:, i], i] for i in range(len(df))])  # (n, REPEATS, 3)
-        self.cal = np.array([_calibrate(oof[:, :, j].mean(1) - y[:, j], oof[:, :, j].var(1)) for j in range(3)])
+        a = df.alpha.to_numpy(float)
+        self.cal = [Calibration().fit(oof[:, :, j].mean(1) - y[:, j], oof[:, :, j].var(1), a) for j in range(3)]
         return self
 
     def predict(self, df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
         p = self._members(df)
-        return p.mean(0), np.sqrt(self.cal[:, 0] * p.var(0) + self.cal[:, 1])
+        a, v = df.alpha.to_numpy(float), p.var(0)
+        return p.mean(0), np.column_stack([c.std(v[:, j], a) for j, c in enumerate(self.cal)])
 
 
 class HFNet(_Net):
@@ -146,13 +171,16 @@ class HFGP:
         x, y, h = features(df), targets(df), self._basis(df)
         fold = airfoil_folds(df.design_id.to_numpy(), FOLDS, seed)
         self.gps = [GP(self.groups).fit(x, h[j], y[:, j]) for j in range(3)]
-        self.k = np.array([np.sqrt(np.mean(g.held_out_z(fold) ** 2)) for g in self.gps])
+        a = df.alpha.to_numpy(float)
+        self.cal = [Calibration().fit(*g.held_out(fold), a) for g in self.gps]
         return self
 
     def predict(self, df: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
         x, h = features(df), self._basis(df)
         out = [g.predict(x, h[j]) for j, g in enumerate(self.gps)]
-        return np.column_stack([m for m, _ in out]), np.column_stack([s for _, s in out]) * self.k
+        a = df.alpha.to_numpy(float)
+        return (np.column_stack([m for m, _ in out]),
+                np.column_stack([c.std(s**2, a) for c, (_, s) in zip(self.cal, out)]))
 
 
 class CoKriging(HFGP):

@@ -81,13 +81,13 @@ class GP:
         var = sf2 + sn2 - (v**2).sum(0) + (u**2).sum(0)
         return mean.numpy() * self.s + self.m, var.clamp(min=1e-12).sqrt().numpy() * self.s
 
-    def held_out_z(self, groups: np.ndarray) -> np.ndarray:
-        """Standardized residual of each training row, predicted without its group (hyperparameters kept)."""
+    def held_out(self, groups: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """(prediction minus y, predictive variance) of each training row without its group (hyperparameters kept)."""
         ki = torch.cholesky_inverse(self.lk)
         r = ki - self.kh @ torch.cholesky_solve(self.kh.T, self.lh)
-        ry, z = r @ self.y, np.empty(len(self.y))
+        ry, res, var = r @ self.y, np.empty(len(self.y)), np.empty(len(self.y))
         for g in np.unique(groups):
             i = np.flatnonzero(groups == g)
             cov = torch.linalg.inv(r[i][:, i])
-            z[i] = (cov @ ry[i] / cov.diagonal().sqrt()).numpy()
-        return z
+            res[i], var[i] = -(cov @ ry[i]).numpy(), cov.diagonal().numpy()
+        return res * self.s, var * self.s**2
