@@ -39,9 +39,10 @@ def test_steadiest_window_beats_a_late_oscillation_and_ignores_startup():
     h = _hist(n=10000)
     h.loc[:1999, "CL"] = 7.0  # perfectly flat start-up value: must not be picked
     h.loc[2000:3999, "CL"] = np.linspace(1.5, 1.0, 2000)
+    # the ramp reaches 1.0 at row 3999, so the first steady window ends at iteration 4999
     h.loc[6000:, "CL"] += 0.08 * np.sin(np.arange(4000) / 40)
     s = window_stats(h)
-    assert s["cl_w"] == pytest.approx(1.0, abs=1e-6) and 5000 <= s["end_iter"] <= 6001
+    assert s["cl_w"] == pytest.approx(1.0, abs=1e-6) and 4999 <= s["end_iter"] <= 6001
 
 
 def test_label_rule(tmp_path):
