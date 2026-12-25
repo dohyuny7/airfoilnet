@@ -16,7 +16,7 @@
 
 - Low fidelity is `lf_tripped` only (Stage 1, fully turbulent; no transition model).
 - Splits by airfoil. Test = `split == "test"` rows of the RANS set (20 random + 4 named airfoils).
-- Label rule (amends spec 7.1, decided 2026-12-23): a RANS point is usable if it converged, or if over its last 1,000 iterations Cl stays within +/-0.002 and Cd within +/-1 count; the label of the latter is the window mean. Results under `rule="strict"` (converged only) are reported too.
+- Label rule (amends spec 7.1, decided 2026-12-23): a RANS point is usable if it converged, or if over its steadiest 1,000 iterations after the first 2,000 (Dohyun, 2026-12-24; first approved as the last 1,000) Cl stays within +/-0.002 and Cd within +/-1 count; the label of the latter is the window mean. Results under `rule="strict"` (converged only) are reported too.
 - Budgets: 4, 7, 14, 29, 57, 100 airfoils x 7 points = 28, 49, 98, 203, 399, 700. Unusable points still count as spent.
 - 10 seeds per budget, nested subsets, identical across models.
 - The 100 RANS pool airfoils are excluded from XFOIL surrogate training.

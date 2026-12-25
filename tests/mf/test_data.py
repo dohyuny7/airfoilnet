@@ -32,7 +32,16 @@ def test_window_stats():
     s = window_stats(_hist(cl_amp=1e-3, cd_amp=5e-5))
     assert s["cl_half"] == pytest.approx(1e-3, rel=0.01) and s["cd_half"] == pytest.approx(5e-5, rel=0.01)
     assert s["cl_w"] == pytest.approx(1.0) and s["cm_w"] == pytest.approx(-0.05)  # CMz is nose-down
-    assert np.isnan(window_stats(_hist(n=999))["cl_w"])
+    assert np.isnan(window_stats(_hist(n=2999))["cl_w"])  # shorter than SKIP + WINDOW
+
+
+def test_steadiest_window_beats_a_late_oscillation_and_ignores_startup():
+    h = _hist(n=10000)
+    h.loc[:1999, "CL"] = 7.0  # perfectly flat start-up value: must not be picked
+    h.loc[2000:3999, "CL"] = np.linspace(1.5, 1.0, 2000)
+    h.loc[6000:, "CL"] += 0.08 * np.sin(np.arange(4000) / 40)
+    s = window_stats(h)
+    assert s["cl_w"] == pytest.approx(1.0, abs=1e-6) and 5000 <= s["end_iter"] <= 6001
 
 
 def test_label_rule(tmp_path):

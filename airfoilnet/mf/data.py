@@ -1,7 +1,8 @@
 """Phase 4 data: RANS label rule, dataset loading with the test lock, model inputs/outputs, budget draws.
 
-Label rule (Dohyun, 2026-12-23; amends spec 7.1): a RANS point is usable if it converged, or if over its last WINDOW
-iterations Cl stays within +/-CL_HALF and Cd within +/-CD_HALF. Labels of the latter are the window means.
+Label rule (Dohyun, 2026-12-23 and 2026-12-24; amends spec 7.1): a RANS point is usable if it converged, or if over its
+steadiest WINDOW iterations after the first SKIP, Cl stays within +/-CL_HALF and Cd within +/-CD_HALF. Labels of the
+latter are the window means. Steadiest rather than last, because some runs settle and then start a growing oscillation.
 rule="strict" keeps converged points only.
 """
 import subprocess
@@ -16,6 +17,7 @@ from airfoilnet.hf.su2 import WINDOW, parse_history
 from airfoilnet.lf.dataset import load_lf_dataset
 
 CL_HALF, CD_HALF = 0.002, 1e-4  # half-range over the window; 1 count = 1e-4
+SKIP = 2000  # start-up iterations no window may touch
 C = [f"c{k}" for k in range(14)]
 KEY = ["design_id", "re", "alpha"]
 Y = ["cl", "lncd", "cm"]
@@ -30,14 +32,20 @@ class TestLocked(RuntimeError):
 
 
 def window_stats(history: pd.DataFrame) -> dict:
-    """Means and half-ranges of CL, CD, CM (nose-up positive) over the last WINDOW iterations; NaN if too short."""
-    keys = ["cl_w", "cd_w", "cm_w", "cl_half", "cd_half"]
-    n = len(history)
-    w = history[["CL", "CD", "CMz"]].tail(WINDOW) if n >= WINDOW else None
-    if w is None or not np.isfinite(w.to_numpy()).all():
-        return {**dict.fromkeys(keys, np.nan), "n_iter": n}
-    half = (w.max() - w.min()) / 2
-    return dict(zip(keys, [w.CL.mean(), w.CD.mean(), -w.CMz.mean(), half.CL, half.CD])) | {"n_iter": n}
+    """Means and half-ranges of CL, CD, CM (nose-up positive) over the steadiest window; NaN if there is none.
+
+    Steadiest: smallest max(CL half-range / CL_HALF, CD half-range / CD_HALF). end_iter: iterations up to its end.
+    """
+    keys = ["cl_w", "cd_w", "cm_w", "cl_half", "cd_half", "end_iter"]
+    h = history[["CL", "CD", "CMz"]].iloc[SKIP:].reset_index(drop=True)
+    r = h.where(np.isfinite(h)).rolling(WINDOW)
+    half = (r.max() - r.min()) / 2
+    worst = np.maximum(half.CL / CL_HALF, half.CD / CD_HALF).where(half.CMz.notna())
+    if not worst.notna().any():
+        return dict.fromkeys(keys, np.nan)
+    i = int(worst.idxmin())
+    m = h.iloc[i - WINDOW + 1:i + 1].mean()
+    return dict(zip(keys, [m.CL, m.CD, -m.CMz, half.CL[i], half.CD[i], SKIP + i + 1]))
 
 
 def build_labels(hf_dir: Path, work_dirs: list[Path]) -> pd.DataFrame:
@@ -59,8 +67,8 @@ def build_labels(hf_dir: Path, work_dirs: list[Path]) -> pd.DataFrame:
                     break
         parts.append(df)
     df = pd.concat(parts, ignore_index=True).reindex(
-        columns=[*parts[0].columns.drop(["cl_w", "cd_w", "cm_w", "cl_half", "cd_half", "n_iter"], errors="ignore"),
-                 "cl_w", "cd_w", "cm_w", "cl_half", "cd_half"])
+        columns=[*parts[0].columns.drop(["cl_w", "cd_w", "cm_w", "cl_half", "cd_half", "end_iter"], errors="ignore"),
+                 "cl_w", "cd_w", "cm_w", "cl_half", "cd_half", "end_iter"])
     assert not df.duplicated(KEY).any(), "duplicate (design_id, re, alpha) keys"
     df["flat"] = (~df.converged & df.status.isin(["oscillating", "max_iter"])
                   & (df.cl_half <= CL_HALF) & (df.cd_half <= CD_HALF))
