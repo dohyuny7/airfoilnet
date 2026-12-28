@@ -6,6 +6,7 @@
 Tables (CSV): errors (model x budget x regime; `pre_stall` = attached + near_stall is the headline), clmax, coverage.
 Values are means over seeds; *_sd is the spread between seeds. Every model is scored on the same usable points; raw
 XFOIL has no answer where it did not converge, so its n is smaller. Named airfoils are kept apart from random ones.
+points.parquet holds every scored prediction with its RANS label; mf_figures.py needs nothing else.
 """
 import argparse
 import json
@@ -68,12 +69,14 @@ def main():
     base = {"xfoil_surrogate": lf.predict(hf), "xfoil_raw": raw_xfoil(hf, a.lf_dir), "neuralfoil": neuralfoil(hf)}
     base = {k: hf[KEY].join(pd.DataFrame(v, columns=[f"{y}_mean" for y in Y])) for k, v in base.items()}
     curves = pd.concat([pd.read_parquet(f) for f in sorted(a.curves.glob("shard_*.parquet"))], ignore_index=True)
-    out = {"errors": [], "clmax": [], "coverage": []}
+    out, scored = {"errors": [], "clmax": [], "coverage": []}, []
 
     def add(name, n, seed, pred, points):
         d = points.merge(pred, on=KEY, how="left", validate="one_to_one")
         std = d[[f"{y}_std" for y in Y]].to_numpy() if f"{Y[0]}_std" in d else None
         mean = d[[f"{y}_mean" for y in Y]].to_numpy()
+        scored.append(d[[*KEY, "regime", "cl", "cd", "cm", *[c for c in d if c.endswith(("_mean", "_std"))]]].assign(
+            model=name, n_airfoils=n, seed=seed))
         for group, m in (("random", d.design_id < NAMED_ID0), ("named", d.design_id >= NAMED_ID0)):
             if not m.any():
                 continue
@@ -91,6 +94,7 @@ def main():
         for (name, n), pred in s.groupby(["model", "n_airfoils"]):
             add(name, n, seed, pred[[*KEY, *[f"{y}_{t}" for t in ("mean", "std") for y in Y]]], points)
     a.out.mkdir(parents=True, exist_ok=True)
+    pd.concat(scored, ignore_index=True).to_parquet(a.out / "points.parquet", index=False)
     keys = {"errors": ["group", "regime"], "clmax": ["group"], "coverage": ["group", "level"]}
     tab = {k: over_seeds(pd.concat(v), [*keys[k], "model", "n_airfoils"]) for k, v in out.items()}
     for k, t in tab.items():
