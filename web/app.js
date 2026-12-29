@@ -45,11 +45,11 @@ let sc = null, foilPath, startPath, windG, windText;
 const dots = [];
 function buildShape() {
   const svg = $('shape');
-  windG = el('g', { stroke: 'var(--wind)', 'stroke-width': 1.5 });
+  windG = el('g', { 'clip-path': 'url(#sky)', stroke: 'var(--wind)', 'stroke-width': 1.5 });
   windText = el('text', { x: 0 });
   startPath = el('path', { fill: 'none', stroke: 'var(--on)', 'stroke-width': 1.5, 'stroke-dasharray': '2 5' });
   foilPath = el('path', { fill: 'var(--on)' });
-  svg.append(windG, foilPath, startPath, windText);
+  svg.append(el('clipPath', { id: 'sky' }, el('rect', { id: 'skyrect' })), windG, foilPath, startPath, windText);
   for (let i = 0; i < 14; i++) {
     const g = el('g', { class: 'h', tabindex: 0, role: 'slider', 'aria-orientation': 'vertical',
       'aria-label': `${i < 7 ? 'Upper' : 'Lower'} surface at ${Math.round(X[i % 7] * 100)}% chord` },
@@ -82,6 +82,7 @@ function drawShape() {
   const svg = $('shape'), w = svg.clientWidth, pad = w < 600 ? 12 : 40, k = (w - 2 * pad) / 1, H = Math.max(k * 0.34, 150);
   svg.setAttribute('viewBox', `0 0 ${w} ${H}`); svg.style.height = `${H}px`;
   const sx = x => pad + x * k, sz = z => H * 0.53 - z * k;
+  for (const [a, v] of [['x', -w], ['y', 0], ['width', 3 * w], ['height', H - 26]]) $('skyrect').setAttribute(a, v);
   sc = { k };
   foilPath.setAttribute('d', outline(st.c, sx, sz));
   startPath.setAttribute('d', edited() ? outline(st.start, sx, sz) : '');
