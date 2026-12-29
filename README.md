@@ -9,7 +9,7 @@ Train on many cheap XFOIL runs plus a few RANS runs, and predict airfoil Cl, Cd,
 | 1 | XFOIL low-fidelity dataset | Done, awaiting review: [docs/reviews/phase1.md](docs/reviews/phase1.md) |
 | 2 | SU2 RANS pipeline, verification and validation | Done, awaiting review: [docs/reviews/phase2.md](docs/reviews/phase2.md) |
 | 3 | SU2 high-fidelity dataset (1,420 cases at L3) | Run finished 2026-12-28: 1,053 converged, 367 hit the iteration cap (325 of them steady enough to use) |
-| 4 | Multi-fidelity model comparison | Done, awaiting review: [docs/reviews/phase4.md](docs/reviews/phase4.md) |
+| 4 | Multi-fidelity model comparison | Done, signed off 2026-12-28: [docs/reviews/phase4.md](docs/reviews/phase4.md) |
 | 5+ | Design demo, OpenFOAM cross-check, report | Not started |
 
 ## Results so far

@@ -113,8 +113,10 @@ The cap is 100 airfoils divided by the row's budget. The largest K comes at 4 ai
 - **NeuralFoil and XFOIL were not built to match our RANS.** Part of their error is a systematic difference between solvers, which `transfer` is trained to remove.
 - 20 random airfoils is a small test set, hence the wide intervals.
 
-## 7. For your sign-off
+## 7. Sign-off
 
-1. **Claim for the report.** Suggested wording: "Mean pre-stall Cd error of 2.8 % (8.5 counts) against RANS on 20 unseen airfoils, from 684 usable RANS runs on 100 airfoils: less than half the error of NeuralFoil. RANS-only models did not reach it with the same runs." If you quote K, use the interval too: more than 25x at 4 airfoils, 95 % interval from 11x.
+Signed off by Dohyun on 2026-12-28 (Pacific), yes to all three items:
+
+1. **Claim for the report.** "On 20 unseen airfoils, the multi-fidelity model is closer to our fully turbulent RANS than NeuralFoil: 2.8 % mean pre-stall Cd error (8.5 counts) against 6.5 % (18.3 counts). It was trained on 684 usable RANS points from 100 airfoils. RANS-only models did not reach it with the same runs." The claim is agreement with this RANS setup, not better accuracy in general or against experiment. If K is quoted, the interval goes with it: more than 25x at 4 airfoils, 95 % interval from 11x.
 2. **Phase 5 model.** `transfer` trained on 100 airfoils, kept inside the 8-18 % thickness range.
-3. **Uncertainty bands.** Leave them conservative, or recalibrate for Phase 5. A recalibrated version could not be scored fairly on this test set again.
+3. **Uncertainty bands.** Left conservative. Recalibration is future work and would need new test airfoils for a fair score.
