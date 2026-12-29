@@ -1,6 +1,6 @@
 """Build the Phase 3 HF cases table (spec 7.4) from the Phase 1 LF designs.
 
-    .venv/bin/python scripts/make_hf_cases.py --lf data/raw/lf_tripped --out data/hf_cases_phase3.parquet
+    .venv/bin/python scripts/make_hf_cases.py --lf data/raw/lf_tripped --out data/hf_cases_phase3_points.parquet
 
 Training pool: N_TRAIN designs from the LF train+val splits, picked by greedy maximin in standardized CST space
 (space-filling; the stall-concentrated second batch needs a model and comes later). One polar per design at one of
@@ -73,7 +73,10 @@ def build(lf: pd.DataFrame, seed: int = 0) -> pd.DataFrame:
                          "re": re, "alphas": TEST_ALPHAS})
     df = pd.DataFrame(rows)
     df["design_id"] = df.design_id.astype(int)
-    df["case_key"] = [f"d{r.design_id}_re{r.re:.0f}" for r in df.itertuples()]
+    # one row per point: shards are per row, so a stopped run loses only the points in flight, not whole polars
+    df = df.explode("alphas")
+    df["case_key"] = [f"d{r.design_id}_re{r.re:.0f}_a{r.alphas:g}" for r in df.itertuples()]
+    df["alphas"] = df.alphas.map(lambda a: [a])
     df = df.sort_values("tier", kind="stable").reset_index(drop=True)
     return df[["case_key", "design_id", "split", "role", "tier", *C, "re", "alphas"]]
 
@@ -87,9 +90,8 @@ def main():
     df = build(load_lf_dataset(a.lf), a.seed)
     a.out.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(a.out, index=False)
-    n_pts = df.alphas.map(len)
     print(df.groupby("role").size().to_string())
-    print(f"{len(df)} polars, {n_pts.sum()} points; by role:", n_pts.groupby(df.role.str.split('_').str[0]).sum().to_dict())
+    print(f"{len(df.groupby(['design_id', 're']))} polars, {len(df)} points")
 
 
 if __name__ == "__main__":
