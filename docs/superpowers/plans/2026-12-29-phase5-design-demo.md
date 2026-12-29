@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** Revised draft, 2026-12-29. Dohyun does not want new RANS runs, so this replaces the first draft (optimize new shapes, 63-124 new runs).
+**Status:** Revised 2026-12-29. Dohyun does not want new RANS runs, so this replaces the first draft (optimize new shapes, 63-124 new runs).
 
 **Goal:** Measure whether RANS data improves which airfoil a designer would choose, using only the RANS results already computed.
 
@@ -41,6 +41,8 @@ NeuralFoil's scores, already seen while checking the data:
 
 So cruise has little room for improvement, and higher lift has more. XFOIL's and `transfer`'s scores have not been computed.
 
+**Update before scoring:** the tested J function cuts each polar at its first Cl drop and refuses alpha gaps over 2 deg around the targets, for RANS and models alike. It covers 40 cruise and 34 higher-lift polars, not 39 and 36, so the NeuralFoil numbers above will shift a little.
+
 ## Scoring rules, fixed before scoring XFOIL and `transfer`
 
 1. Main result: share of pairs ranked wrongly, `transfer` against raw XFOIL, for each case. Pairs are two different airfoils within 25 % in Re.
@@ -62,7 +64,7 @@ So cruise has little room for improvement, and higher lift has more. XFOIL's and
 
 **Files:** Create `airfoilnet/mf/ranking.py`; test `tests/mf/test_ranking.py`
 
-**Produces:** `design_j(alpha, cl, cd, targets) -> float` (counts, NaN if not covered); `pairs(polars, re_ratio=1.25) -> DataFrame`; `rank_errors(polars, model) -> dict` (`wrong_frac, regret, n_pairs, j_mae, j_median`); `bootstrap_diff(polars, a, b, n_boot=2000, seed=0) -> (lo, hi)`
+**Produces:** `design_j(alpha, cl, cd, targets) -> float` (counts, NaN if not covered); `pair_table(polars, models, re_ratio=1.25) -> DataFrame`; `bootstrap_mean(pairs, value, n_boot=2000, seed=0) -> (lo, hi)`
 
 - [ ] Tests for the five Review Focus lines, plus: J within 0.1 counts of the exact value on Cl = 0.11(alpha + 2), Cd = 0.008 + 0.004(Cl - 0.5)^2 at the test alphas; a perfect model gives `wrong_frac == 0`; a reversed one gives 1.
 - [ ] Implement, pass, commit `feat: airfoil ranking metrics`, before Task 2 reads any prediction.
