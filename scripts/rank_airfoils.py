@@ -5,7 +5,7 @@
 
 --points: mf_report.py's points.parquet (usable RANS test points with every model's prediction). Rules are fixed in
 docs/superpowers/plans/2026-12-29-phase5-design-demo.md. transfer: each seed is scored alone, then averaged.
-Writes polars.csv (J per airfoil, Re and case), ranking.csv, differences.csv and two figures.
+Writes polars.csv (J per airfoil, Re and case), ranking.csv, differences.csv, sensitivity.csv and two figures.
 """
 import argparse
 from pathlib import Path
@@ -75,6 +75,22 @@ def score(t: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(rank), pd.DataFrame(diff), pd.concat(all_pairs, ignore_index=True)
 
 
+def sensitivity(t: pd.DataFrame) -> pd.DataFrame:
+    """Added after scoring: each transfer seed against each reference on every polar those two answer, then averaged
+    over seeds. The main rule drops a polar for everyone when one seed has no answer there."""
+    seeds, rows = [c for c in t if c.startswith("transfer:")], []
+    for case, g in t[t.j.notna()].groupby("case"):
+        for b in ("xfoil_raw", "neuralfoil"):
+            for s in seeds:
+                q = g.dropna(subset=[s, b])
+                p = pair_table(q, [s, b])
+                rows.append({"case": case, "reference": b, "n_pairs": len(p),
+                             **{f"{k}_{n}": v for k, c in (("transfer", s), ("reference", b)) for n, v in (
+                                 ("wrong_pct", 100 * p[f"wrong_{c}"].mean()), ("loss_counts", p[f"loss_{c}"].mean()),
+                                 ("j_mae", (q[c] - q.j).abs().mean()))}})
+    return pd.DataFrame(rows).groupby(["case", "reference"]).mean().reset_index()
+
+
 def figures(t: pd.DataFrame, rank: pd.DataFrame, out: Path) -> None:
     plt.rcParams.update({"font.size": 9, "axes.spines.top": False, "axes.spines.right": False})
     seeds = [c for c in t if c.startswith("transfer:")]
@@ -116,7 +132,7 @@ def main():
     a.out.mkdir(parents=True, exist_ok=True)
     t = polar_table(pd.read_parquet(a.points))
     rank, diff, _ = score(t)
-    for n, d in (("polars", t), ("ranking", rank), ("differences", diff)):
+    for n, d in (("polars", t), ("ranking", rank), ("differences", diff), ("sensitivity", sensitivity(t))):
         d.to_csv(a.out / f"{n}.csv", index=False, float_format="%.5g")
     figures(t, rank, a.out)
     print(rank.round(2).to_string(), "\n\n", diff.round(2).to_string())
