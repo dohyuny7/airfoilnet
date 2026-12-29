@@ -5,7 +5,7 @@ Status: approved 2026-12-02
 
 ## 1. Intent and why
 
-A portfolio project for aircraft/UAV aerodynamics roles (target example: Anduril aero), rebuilding and replacing an earlier project ("AirfoilNet", an XFOIL surrogate that was lost with a wiped drive).
+A portfolio project in aircraft/UAV aerodynamics, rebuilding and replacing an earlier project ("AirfoilNet", an XFOIL surrogate that was lost with a wiped drive).
 
 The old project had no answer to "why not just run XFOIL?" and only measured itself against XFOIL. This project solves a real design-cycle problem:
 

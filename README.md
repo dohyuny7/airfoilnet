@@ -81,3 +81,7 @@ Tests: `pytest` for the Python code (the solver tests fail without XFOIL and SU2
 - `airfoilnet/mf/`: models, metrics, learning curves
 - `web/`: interactive demo
 - `docs/reviews/`: detailed write-up of each phase: [XFOIL](docs/reviews/phase1.md), [RANS](docs/reviews/phase2.md), [models](docs/reviews/phase4.md), [ranking](docs/reviews/phase5.md)
+
+## License
+
+[MIT](LICENSE) for the code, model weights and results. The reference data in `data/reference/` and the airfoil coordinates for SD7037 and S809 come from NASA, UIUC and NREL and are not covered by it. Sources: [data/reference/README.md](data/reference/README.md) and [docs/setup.md](docs/setup.md).
