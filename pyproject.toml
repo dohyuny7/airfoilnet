@@ -11,6 +11,7 @@ dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib", "gmsh>=4.15
 
 [project.optional-dependencies]
 dev = ["pytest"]
+mf = ["torch>=2.7", "neuralfoil>=0.3.3", "aerosandbox>=4.2.7,<4.3"]  # Phase 4; an RTX 50 GPU needs a CUDA >= 12.8 torch wheel
 
 [tool.setuptools.packages.find]
 include = ["airfoilnet*"]

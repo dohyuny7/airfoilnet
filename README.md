@@ -8,8 +8,9 @@ Train on many cheap XFOIL runs plus a few RANS runs, and predict airfoil Cl, Cd,
 |---|---|---|
 | 1 | XFOIL low-fidelity dataset | Done, awaiting review: [docs/reviews/phase1.md](docs/reviews/phase1.md) |
 | 2 | SU2 RANS pipeline, verification and validation | Done, awaiting review: [docs/reviews/phase2.md](docs/reviews/phase2.md) |
-| 3 | SU2 high-fidelity dataset (about 1,500 cases) | Not started; waits on the mesh level and machine decisions in the Phase 2 review, section 7 |
-| 4+ | Multi-fidelity model, design study | Not started |
+| 3 | SU2 high-fidelity dataset (1,420 cases at L3) | Run finished 2026-12-28: 1,053 converged, 367 hit the iteration cap (325 of them steady enough to use) |
+| 4 | Multi-fidelity model comparison | Done, signed off 2026-12-28: [docs/reviews/phase4.md](docs/reviews/phase4.md) |
+| 5+ | Design demo, OpenFOAM cross-check, report | Not started |
 
 ## Results so far
 
@@ -27,6 +28,10 @@ Details: [phase2_validation.md](docs/reviews/phase2_validation.md), [phase2_benc
 
 ![NACA 0012 grid convergence](docs/figures/phase2/naca0012_grid_convergence.png)
 ![NACA 0012 validation vs Ladson](docs/figures/phase2/naca0012_validation.png)
+
+**Phase 4, multi-fidelity model.** An XFOIL surrogate fine-tuned on 100 RANS airfoils predicts pre-stall Cd on 20 unseen airfoils with a mean error of 8.5 counts (2.8 %) against our L3 RANS. NeuralFoil: 18.3, raw XFOIL: 23.4, best RANS-only model: 29.3. Its uncertainty bands are wider than needed, and near stall the mean error is still 22 counts.
+
+![Cd learning curves](docs/figures/phase4/flat/learning_curve_cd.png)
 
 ## Problem
 RANS CFD is trustworthy but expensive; XFOIL is cheap but wrong near stall and on drag. Design needs thousands of evaluations. Can a model trained on many XFOIL runs plus a small number of RANS runs give RANS-level accuracy at XFOIL cost, and does that change which airfoil a designer picks?
