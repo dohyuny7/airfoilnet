@@ -118,3 +118,10 @@ def test_calibration_follows_alpha_and_ignores_a_few_outliers():
     std = Calibration().fit(res, np.zeros(600), alpha).std(np.zeros(600), alpha)
     for m in (alpha < 5, alpha > 13):
         assert 0.7 < np.median(std[m] / true[m]) < 1.8
+
+
+def test_transfer_round_trip(lf, test_set, tmp_path):
+    m = MODELS["transfer"](lf, epochs=20).fit(_points(8, 7, 5, 40000, hf=True))
+    m.save(tmp_path / "t.pt")
+    for a, b in zip(MODELS["transfer"].load(tmp_path / "t.pt").predict(test_set), m.predict(test_set)):
+        assert np.allclose(a, b, rtol=0, atol=1e-6)
