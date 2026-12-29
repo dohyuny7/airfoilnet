@@ -58,6 +58,8 @@ The higher-lift advantage shrinks, which supports "no clear difference". Cruise 
 - "Correct" means agreement with this project's fully turbulent L3 RANS, not with experiment.
 - The airfoils are random shapes, not good designs.
 
-## 6. For your sign-off
+## 6. Sign-off
 
-Suggested claim: "On 20 unseen airfoils at cruise lift, the RANS-corrected model misordered 1.5 % of airfoil pairs by drag, against 8.3 % for XFOIL. At higher lift the difference was not clear."
+Dohyun approved this claim on 2026-12-29:
+
+> On 20 unseen airfoils at cruise lift, the RANS-corrected model misordered 1.5 % of airfoil pairs by drag, against 8.3 % for XFOIL. At higher lift the difference was not clear.
