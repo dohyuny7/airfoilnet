@@ -206,7 +206,7 @@ build_hf_dataset(make_cases(2), {str(tmp_path / "out")!r}, level=1, ranks=2, job
 
 @pytest.mark.slow
 @pytest.mark.parametrize("stop", ["residual", "coeffs"])
-def test_warm_start_matches_cold(tmp_path, stop):     # Review Focus 4
+def test_warm_start_matches_cold(tmp_path, stop):
     naca0012 = load_named("naca0012")
     t0 = time.perf_counter()
     warm = run_polar_hf(naca0012, 6e6, np.array([0.0, 2.0, 4.0]), 1, tmp_path / "w", ranks=4,
@@ -222,7 +222,7 @@ def test_warm_start_matches_cold(tmp_path, stop):     # Review Focus 4
 
 
 @pytest.mark.slow
-def test_parallel_equals_serial(tmp_path):      # Review Focus 5
+def test_parallel_equals_serial(tmp_path):
     cases = make_cases(3, alphas=(2.0,))
     for k in range(3):  # three different sections
         cases.loc[k, "c1"] += 0.01 * k

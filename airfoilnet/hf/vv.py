@@ -1,4 +1,4 @@
-"""Validation error metrics (Phase 2, Task 7): source curve vs reference at the reference's alphas."""
+"""Validation error metrics: source curve vs reference at the reference's alphas."""
 import numpy as np
 import pandas as pd
 

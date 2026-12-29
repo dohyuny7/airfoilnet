@@ -1,4 +1,4 @@
-"""Validation runs: SU2 SA (L3) vs XFOIL vs experiment (Phase 2, Task 7). Resumable.
+"""Validation runs: SU2 SA (L3) vs XFOIL vs experiment. Resumable.
 
     nohup caffeinate -is .venv/bin/python scripts/validate.py --pidfile data/raw/validate.pid \
         > data/raw/validate.log 2>&1 &
@@ -32,7 +32,7 @@ from airfoilnet.hf.vv import clmax, curve_errors
 from airfoilnet.lf.dataset import _die, _worker_init, check_meta
 from airfoilnet.reference import load_reference
 
-OUT, FIG, LEVEL = Path("data/raw/validate"), Path("docs/figures/phase2"), 3
+OUT, FIG, LEVEL = Path("data/raw/validate"), Path("docs/figures"), 3
 EVEN = lambda lo, hi: [float(a) for a in range(lo, hi + 1, 2)]  # noqa: E731
 SETS = {  # tag: (geometry, Re, Mach, alphas)
     "n0012": ("naca0012", 6e6, 0.15, sorted(EVEN(-4, 18) + [15.0, 17.0])),

@@ -1,4 +1,4 @@
-"""Learning curves (spec 7.6) and hyperparameter search: which airfoils each fit sees, and what it is scored on."""
+"""Learning curves and hyperparameter search: which airfoils each fit sees, and what it is scored on."""
 import numpy as np
 import pandas as pd
 

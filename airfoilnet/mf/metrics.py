@@ -1,4 +1,4 @@
-"""Phase 4 metrics: stall regimes, point and Cl_max errors, airfoil-level bootstrap, interval coverage, budget ratio.
+"""Stall regimes, point and Cl_max errors, airfoil-level bootstrap, interval coverage, budget ratio.
 
 Means and stds are in model units: Cl, ln Cd, Cm. Errors are reported in Cl, counts (and %) of Cd, and Cm.
 """
@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-NEAR_SPAN = 4.0  # deg below the RANS Cl_max angle, as in Phase 2 (hf/vv.py)
+NEAR_SPAN = 4.0  # deg below the RANS Cl_max angle, as in hf/vv.py
 POLAR = ["design_id", "re"]
 ERR = ["dcl", "dcd", "dcd_pct", "dcm"]
 

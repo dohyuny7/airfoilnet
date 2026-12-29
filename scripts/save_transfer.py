@@ -1,10 +1,10 @@
-"""Refit the Phase 4 `transfer` model on all 100 training airfoils and save its weights.
+"""Refit the `transfer` model on all 100 training airfoils and save its weights.
 
     .venv/bin/python scripts/save_transfer.py --labels data/raw/hf_labels_L3.parquet --lf data/raw/mf/lf_e600.pt \
         --curves data/raw/mf/curves_test --out data/raw/mf/transfer --device cuda
 
-Phase 4 kept predictions, not weights. This is a rebuild with the frozen settings, not a retune: each seed's predictions
-must match its saved Phase 4 test predictions (median |dCd| <= 0.2 counts), or nothing is written for it. It compares
+The learning-curve run kept predictions, not weights. This is a rebuild with the frozen settings, not a retune: each seed's predictions
+must match its saved test predictions (median |dCd| <= 0.2 counts), or nothing is written for it. It compares
 predictions with predictions and never looks at the test labels.
 """
 import argparse
@@ -55,7 +55,7 @@ def main():
             m.save(a.out / f"transfer_n{N}_s{seed}.pt")
     pd.DataFrame(rows).to_csv(a.out / "refit_check.csv", index=False)
     if not all(r["ok"] for r in rows):
-        raise SystemExit("some refits do not reproduce the Phase 4 predictions")
+        raise SystemExit("some refits do not reproduce the saved predictions")
 
 
 if __name__ == "__main__":

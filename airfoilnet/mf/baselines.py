@@ -1,4 +1,4 @@
-"""Predictors that use no RANS data (spec 7.6, model 2): raw XFOIL and NeuralFoil. Both return (n, 3): Cl, ln Cd, Cm."""
+"""Predictors that use no RANS data: raw XFOIL and NeuralFoil. Both return (n, 3): Cl, ln Cd, Cm."""
 import numpy as np
 import pandas as pd
 

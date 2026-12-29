@@ -2,8 +2,8 @@
 
     .venv/bin/python scripts/portfolio_figures.py
 
-method_comparison.png, learning_curve.png: docs/figures/phase4/flat/mae.csv (made by mf_figures.py).
-example_polar.png: models/phase4_transfer_n100_s0.parquet and data/hf_labels_L3.parquet; the XFOIL surrogate runs from
+method_comparison.png, learning_curve.png: results/model_errors.csv (made by mf_figures.py).
+example_polar.png: models/transfer_n100_s0_test.parquet and data/hf_labels_L3.parquet; the XFOIL surrogate runs from
 web/data. The polar is picked by rule, not by eye: the middle one of the 40 random test polars, ranked by pre-stall Cd
 error.
 """
@@ -23,7 +23,7 @@ from airfoilnet.mf.data import C, KEY, features, load_hf
 from airfoilnet.mf.metrics import assign_regimes
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = ROOT / "docs" / "figures" / "portfolio"
+OUT = ROOT / "docs" / "figures"
 NAMED_ID0 = 100000
 INK, MUTED, GRID, REST = "#191919", "#666666", "#e6e6e6", "#b8b8b8"
 COLOR = {"transfer": "#257de0", "delta": "#f47230", "cokriging": "#00b894", "hf_nn": "#f2a600", "hf_gp": "#ee7fac"}
@@ -170,12 +170,12 @@ def fig_polar(g: pd.DataFrame, out: Path):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    t = pre_stall_cd(pd.read_csv(ROOT / "docs" / "figures" / "phase4" / "flat" / "mae.csv"))
+    t = pre_stall_cd(pd.read_csv(ROOT / "results" / "model_errors.csv"))
     fig_methods(t, OUT / "method_comparison.png")
     fig_curve(t, OUT / "learning_curve.png")
     d = load_hf(ROOT / "data" / "hf_labels_L3.parquet", "test")
     d = d.assign(regime=assign_regimes(d))[d.usable & (d.design_id < NAMED_ID0)]
-    d = d.merge(pd.read_parquet(ROOT / "models" / "phase4_transfer_n100_s0.parquet"), on=KEY, validate="one_to_one")
+    d = d.merge(pd.read_parquet(ROOT / "models" / "transfer_n100_s0_test.parquet"), on=KEY, validate="one_to_one")
     did, re = middle_polar(d)
     print(f"example polar: airfoil {did}, Re {re:.4g}")
     fig_polar(d[(d.design_id == did) & (d.re == re)], OUT / "example_polar.png")

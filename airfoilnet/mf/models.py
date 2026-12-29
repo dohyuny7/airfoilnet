@@ -1,4 +1,4 @@
-"""The RANS-trained models of spec 7.6 behind one interface.
+"""The RANS-trained models behind one interface.
 
     model = MODELS[name](lf, device, **hp).fit(df, seed);  mean, std = model.predict(df)
 

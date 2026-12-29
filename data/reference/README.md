@@ -18,7 +18,3 @@ Geometry (data/airfoils/):
 - naca0012_tmr.dat: generated from the sharp-TE formula on naca0012_val.html, coefficients verbatim:
   y = +-0.594689181*[0.298222773*sqrt(x) - 0.127125232*x - 0.357907906*x^2 + 0.291984971*x^3 - 0.105174606*x^4]. 1001 cosine-spaced points per side (2001 total, shared LE), Selig order. Max thickness 11.894%.
 - s809.dat: Table 2 of Somers, "Design and Experimental Results for the S809 Airfoil", NREL/SR-440-6918 (March 1989), fetched from https://www.osti.gov/servlets/purl/437668 (OSTI 437668; the OCR text layer was read, coordinates checked for monotone x and smooth z). The source table has no LE point; (0,0) was added.
-
-Skipped:
-- S809 rough (tripped) and clean Cl/Cd/Cm: the report gives them only as figures (Delft low-speed tunnel plots, pp. 24+); no data tables. No hand-digitizing. There is therefore no `s809_*` reference CSV.
-- TMR NACA 0012 Cf file, Gregory/Abbott/McCroskey data, and CFL3D CL/CD curve (n0012clcd_cfl3d_sa.dat): not needed by the brief.

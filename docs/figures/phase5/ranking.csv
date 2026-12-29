@@ -1,7 +1,0 @@
-case,model,n_polars,n_airfoils,n_rans,n_no_answer,j_mae,j_median,n_pairs,wrong_pct,wrong_lo,wrong_hi,n_close,wrong_close_pct,loss_counts
-cruise,xfoil_raw,38,20,40,2,3.593,2.6561,144,8.3333,1.8317,17.323,48,20.833,0.13021
-cruise,neuralfoil,38,20,40,0,3.0336,2.4608,144,8.3333,1.9108,17.244,48,20.833,0.15869
-cruise,transfer,38,20,40,1,0.61555,0.31295,144,1.4583,0,5.2038,48,4.375,0.0048022
-higher_lift,xfoil_raw,31,18,34,1,14.471,5.3742,95,13.684,2.2472,28.421,19,42.105,0.92981
-higher_lift,neuralfoil,31,18,34,0,11.219,6.6928,95,13.684,2.381,30.214,19,47.368,0.64242
-higher_lift,transfer,31,18,34,2,3.1753,0.90158,95,7.3684,0,20,19,36.842,0.11299

@@ -1,6 +1,6 @@
-"""Phase 4 figures and headline claims from mf_report.py's points.parquet.
+"""Learning-curve figures and error tables from mf_report.py's points.parquet.
 
-    .venv/bin/python scripts/mf_figures.py --points data/raw/mf/report_test/points.parquet --out docs/figures/phase4
+    .venv/bin/python scripts/mf_figures.py --points data/raw/mf/report_test/points.parquet --out data/raw/mf/figures
 
 |error| is averaged over seeds at each test point first; intervals then resample airfoils (95 %), never points.
 Tables: mae.csv (every model, budget, regime), paired.csv (transfer against the no-RANS baselines, on shared points),

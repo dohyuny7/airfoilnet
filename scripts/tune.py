@@ -1,7 +1,7 @@
 """Hyperparameter search on the RANS training pool only (5-fold CV by airfoil), then write the frozen settings.
 
     .venv/bin/python scripts/tune.py --labels data/raw/hf_labels_L3.parquet --lf data/raw/mf/lf_surrogate.pt \
-        --out configs/phase4_frozen.json --device cuda
+        --out configs/model_settings.json --device cuda
 
 Committing --out opens the test lock (airfoilnet.mf.data). The script refuses an incomplete pool unless --partial is
 given, and --partial cannot write to the lock file.

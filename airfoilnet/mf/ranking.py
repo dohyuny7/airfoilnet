@@ -1,4 +1,4 @@
-"""Phase 5: does a model rank airfoils by design drag the way RANS does?
+"""Does a model rank airfoils by design drag the way RANS does?
 
 J is the mean Cd (counts) at fixed target Cl values, read off a polar up to its first Cl peak. Pairs are two different
 airfoils at similar Re. A pair is wrong for a model when it puts the higher-drag airfoil first; a tie counts half.

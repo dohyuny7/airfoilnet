@@ -1,6 +1,6 @@
-"""Train the XFOIL surrogate (Phase 4, low-fidelity level) and report its error on unseen airfoils.
+"""Train the XFOIL surrogate and report its error on unseen airfoils.
 
-    .venv/bin/python scripts/train_lf.py --lf data/raw/lf_tripped --cases data/hf_cases_phase3.parquet \
+    .venv/bin/python scripts/train_lf.py --lf data/raw/lf_tripped --cases data/hf_cases.parquet \
         --out data/raw/mf/lf_surrogate.pt --device cuda
 
 The RANS training-pool airfoils (role train_pool in --cases) are left out of training and validation, so the surrogate
