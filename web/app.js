@@ -202,7 +202,7 @@ function hover() {
     const rows = c.polar ? [`Cl ${fix(r.mean[0], 3)}, Cd ${cd(r).toFixed(1)}`] : [`Model ${num(c.y(r))}`, `XFOIL-level ${num(c.y(x))}`, ...(p ? [`RANS ${num(c.rans(p))}`] : [])];
     c.tip.replaceChildren(h('strong', { textContent: `${fix(hoverAt, 1)}°` }), ...rows.map(t => h('div', { textContent: t })));
     const W = c.svg.clientWidth, w = c.tip.offsetWidth, left = X0 + 14 + w > W ? X0 - 14 - w : X0 + 14;
-    c.tip.style.left = `${Math.max(left, 0)}px`; c.tip.style.top = `${c.svg.offsetTop + 14}px`;
+    c.tip.style.left = `${Math.max(left, 0)}px`; c.tip.style.top = `40px`;
   }
 }
 const HEAD = ['Angle', 'Cl', '±', 'Cd, counts', 'low', 'high', 'Cm', '±', 'XFOIL-level Cl', 'Cd', 'Cm'];
