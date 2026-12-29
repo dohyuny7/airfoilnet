@@ -106,6 +106,23 @@ The cap is 100 airfoils divided by the row's budget. The largest K comes at 4 ai
 ![Named airfoils](../figures/phase4/flat/named_polars.png)
 ![Calibration](../figures/phase4/flat/calibration.png)
 
+### 5.1 Is the near-stall error a stall-angle error?
+
+Not in a way this check can show. The idea was that Cd is steep near stall (about 43 counts per degree on the test polars), so stall predicted at a slightly wrong angle would become a large Cd error. `scripts/stall_check.py` slides each predicted polar along alpha until its Cl peak lines up with RANS, then rescores the same near-stall points. It was run after the test, selected nothing, and changed no model.
+
+Mean near-stall |ΔCd|, counts, random airfoils whose Cl peak is bracketed in both RANS and model:
+
+| Model | Before | Peaks aligned | Change (95 %) | Best possible shift |
+|---|---|---|---|---|
+| `transfer`, flat rule (17 airfoils) | 25.4 | 35.8 | +10.5 (-7.3 to +29.3) | 8.2 |
+| `transfer`, strict rule (10 airfoils) | 32.9 | 33.9 | +1.0 (-23.3 to +23.3) | 9.0 |
+
+- Aligning the peaks did not reduce `transfer`'s error, and its median got worse (6.7 to 24.3 counts, flat). Its stall angle is off by 0.75 deg on average with no lean to early or late (mean +0.01 deg).
+- The check is blunt. Alpha steps are 1-2 deg and Cl is flat at its peak, so the peak angle itself is uncertain by a good part of a degree, and at 43 counts per degree that alone adds error of the size being measured. A real but small stall-angle effect could hide in it.
+- "Best possible shift" is fitted to the RANS Cd of each polar. It shows that much of the error looks like a slide along alpha, but it is a ceiling, not evidence that stall angle is the cause.
+
+So the cause of the remaining near-stall error is open. What is measured: XFOIL, the starting point, is also worst there, and the training set has only about two near-stall points per airfoil.
+
 ## 6. What the numbers do not say
 
 - **The target is L3 RANS, not truth.** For NACA 0012 at alpha 10, L3 Cd is 4.4 counts above the grid-extrapolated value, and SU2 is 5.6 counts above Ladson's tripped data for alpha up to 10. The models learn that bias. `transfer`'s 1.4 counts in attached flow is smaller than either.

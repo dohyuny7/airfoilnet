@@ -43,3 +43,13 @@ def test_error_without_a_shift_stays():
     p["lncd_mean"] += 0.1
     s = sc.summary(sc.shift_points(p)[0])
     assert s["drop_after"] == pytest.approx(0, abs=1e-6) and s["before"] > 10
+
+
+def test_script_writes_and_prints_the_table(tmp_path, monkeypatch, capsys):
+    p = _polars([-1.0, -0.5, 0.5, 1.0])
+    p = pd.concat([p, p.assign(design_id=p.design_id + sc.NAMED_ID0)])
+    p = pd.concat([p.assign(model=m, n_airfoils=n) for m, n in (("transfer", 100), ("neuralfoil", 0), ("xfoil_surrogate", 0))])
+    p.to_parquet(tmp_path / "points.parquet")
+    monkeypatch.setattr("sys.argv", ["x", "--points", str(tmp_path / "points.parquet"), "--out", str(tmp_path)])
+    sc.main()
+    assert "drop_after" in capsys.readouterr().out and len(pd.read_csv(tmp_path / "stall_check.csv")) == 6

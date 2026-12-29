@@ -86,7 +86,7 @@ def main():
             rows.append({"group": group, "model": m, "n_airfoils": k, **info, **summary(r)})
     t = pd.DataFrame(rows)
     t.to_csv(a.out / "stall_check.csv", index=False, float_format="%.5g")
-    print(t.T.to_string(float_format="%.4g"))
+    print(t.set_index(["group", "model"]).T.to_string(float_format="{:.4g}".format))
 
 
 if __name__ == "__main__":
