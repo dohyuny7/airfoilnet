@@ -1,89 +1,83 @@
-# airfoilnet: multi-fidelity airfoil aerodynamics
+# airfoilnet
 
-Train on many cheap XFOIL runs plus a few RANS runs, and predict airfoil Cl, Cd, Cm at RANS-level accuracy.
+A neural network that predicts airfoil lift, drag and moment close to RANS, trained on cheap XFOIL runs plus RANS on only 100 airfoils.
 
-## Status
+**On 20 airfoils it never saw, its mean drag error before stall is 8.5 counts (2.8 %) against my own fully turbulent RANS. NeuralFoil is at 18.3 counts (6.5 %) and XFOIL at 23.4.** Models trained on the same RANS without XFOIL reached 29.3 at best.
 
-| Phase | What | State |
-|---|---|---|
-| 1 | XFOIL low-fidelity dataset | Done, awaiting review: [docs/reviews/phase1.md](docs/reviews/phase1.md) |
-| 2 | SU2 RANS pipeline, verification and validation | Done, awaiting review: [docs/reviews/phase2.md](docs/reviews/phase2.md) |
-| 3 | SU2 high-fidelity dataset (1,420 cases at L3) | Run finished 2026-12-28: 1,053 converged, 367 hit the iteration cap (325 of them steady enough to use) |
-| 4 | Multi-fidelity model comparison | Done, signed off 2026-12-28: [docs/reviews/phase4.md](docs/reviews/phase4.md) |
-| 5 | Airfoil ranking test on existing RANS | Done, signed off 2026-12-29: [docs/reviews/phase5.md](docs/reviews/phase5.md) |
-| Demo | Interactive airfoil page, [web/](web/) | Built |
-| 6 | OpenFOAM cross-check, report | Not started |
+![Drag error by method](docs/figures/portfolio/method_comparison.png)
 
-## Results so far
+1 count = 1e-4 in Cd. The target is RANS, not experiment, and NeuralFoil and XFOIL were not built to match this RANS setup, which explains part of their gap.
 
-**Phase 1, XFOIL dataset.** 10,000 CST airfoils x 3 Re (1-6M) x 23 alpha (-4 to 18 deg) in two transition modes, 1.38M points. Tripped: 96.6% converged, 94.9% usable. Free transition (Ncrit 9): 94.2% converged, 87.5% usable.
+**[Read the short report](docs/report.md)** for the method, mesh checks, results and limits.
 
-**Phase 2, SU2 pipeline.** Gmsh structured C-mesh in four levels (L1-L4, about 25k/49k/98k/197k cells), SU2 8.6.0 with the SA turbulence model.
+## Try it
 
-- Verification, NACA 0012 vs NASA TMR at Re 6M: the grid-extrapolated result is within 0.03% on Cl and 0.2 counts on Cd at alpha 10, with observed order about 2.
-- No single mesh level meets the 1-count drag target at alpha 10: L2 is +9.2 counts, L3 +4.4, L4 +2.1. L3 GCI is 4.5% against a 2% limit. L3 is the provisional production level.
-- Validation, NACA 0012 vs Ladson's tripped wind-tunnel data, alpha <= 10: Cl +0.016, Cd +5.6 counts. Cl_max 1.648 vs 1.635 measured; XFOIL gives at least 1.74. Neither code captures the abrupt stall at 18 deg and above.
-- NACA 4412 vs NASA's reference CFD: within 0.022 on Cl and 2.2 counts on Cd. S809: SU2 vs XFOIL only, no experimental data in the repo.
-- Cost for 1,500 cases on the Mac (9 single-core jobs): about 24 h at L2, 67-128 h at L3, 170 h at L4.
+![The interactive demo](docs/figures/portfolio/demo.png)
 
-Details: [phase2_validation.md](docs/reviews/phase2_validation.md), [phase2_benchmark.md](docs/reviews/phase2_benchmark.md).
+Drag an airfoil, enter a NACA 4-digit code or paste a .dat file, then set Re and alpha. The page shows Cl, Cd and Cm with 95 % bands, and the RANS points for the test airfoils. The model runs in the browser.
 
-![NACA 0012 grid convergence](docs/figures/phase2/naca0012_grid_convergence.png)
-![NACA 0012 validation vs Ladson](docs/figures/phase2/naca0012_validation.png)
+    git clone https://github.com/dohyuny7/airfoilnet && cd airfoilnet
+    python3 -m http.server 8000 -d web     # then open http://localhost:8000
 
-**Phase 4, multi-fidelity model.** An XFOIL surrogate fine-tuned on 100 RANS airfoils predicts pre-stall Cd on 20 unseen airfoils with a mean error of 8.5 counts (2.8 %) against our L3 RANS. NeuralFoil: 18.3, raw XFOIL: 23.4, best RANS-only model: 29.3. Its uncertainty bands are wider than needed, and near stall the mean error is still 22 counts.
+## How it works
 
-![Cd learning curves](docs/figures/phase4/flat/learning_curve_cd.png)
+1. **XFOIL, 10,000 airfoils.** 690,000 points over Re 1 to 6 million and alpha -4 to 18 deg. A network learns Cl, Cd and Cm from them.
+2. **RANS, 124 airfoils.** 1,420 SU2 runs (Spalart-Allmaras, about 98,000 cells, about 1,120 core-hours), with 100 airfoils for training and 24 held out for testing.
+3. **Fine-tuning.** The XFOIL network is retrained on the RANS points while being held close to its starting weights. An ensemble of 15 gives the uncertainty band.
+4. **One locked test.** Settings were committed before the test airfoils could be loaded, and the test ran once.
 
-**Phase 5, airfoil ranking.** At cruise lift (Cl 0.4-0.8), the RANS-corrected model puts 1.5 % of unseen airfoil pairs in the wrong drag order, against 8.3 % for both XFOIL and NeuralFoil. The swapped airfoils are nearly tied, so the drag at stake is small. At higher lift (Cl 0.8-1.2) there is no clear difference (7.4 % against 13.7 %). Optimized new shapes were not checked in RANS.
+## What the results show
 
-![Pairs ranked wrongly](docs/figures/phase5/wrong_pairs.png)
+**Few RANS airfoils go a long way, but not from the first one.** The fine-tuned model clearly beats NeuralFoil from 57 training airfoils. With only 4, NeuralFoil is better.
 
-## Problem
-RANS CFD is trustworthy but expensive; XFOIL is cheap but wrong near stall and on drag. Design needs thousands of evaluations. Can a model trained on many XFOIL runs plus a small number of RANS runs give RANS-level accuracy at XFOIL cost, and does that change which airfoil a designer picks?
+![Learning curves](docs/figures/portfolio/learning_curve.png)
 
-## Input
-Airfoil shape (CST coefficients), Reynolds number, angle of attack.
+**A typical test case.** The middle one of 40 test polars when ranked by drag error:
 
-## Output
-Cl, Cd, Cm at RANS-level accuracy, with an uncertainty estimate.
+![Example polar](docs/figures/portfolio/example_polar.png)
 
-## Headline claim to earn
-Within X% of RANS on Cd using N CFD runs (K times fewer than a RANS-only model needs), and an XFOIL-only optimizer picks an airfoil that underperforms in RANS by Y%.
+**Choosing between airfoils.** At cruise lift the model puts 1.5 % of unseen airfoil pairs in the wrong drag order, against 8.3 % for XFOIL. The pairs XFOIL swaps are nearly tied, so little drag is at stake. At higher lift the difference was not clear.
 
-## Setup
-See [docs/setup.md](docs/setup.md). Then `pip install -e '.[dev]'`, `python scripts/check_tools.py`, `pytest`.
+## How far to trust it
 
-Slow tests (L3/L4 meshes, about 9 min): `pytest -m slow`.
+- The RANS itself is 4.4 counts above its grid-extrapolated Cd for NACA 0012 at alpha 10, and 5.6 counts above wind-tunnel data on average up to alpha 10. The production mesh missed my 1-count target.
+- Near stall the mean error is still 22 counts, against 1.4 in attached flow. I have not found the cause.
+- The uncertainty bands are wider than needed: the 95 % band holds 97 to 99 % of test points before stall.
+- Everything is fully turbulent, so laminar-flow airfoils get no credit for low drag.
+- Newly optimized shapes have not been checked in RANS.
 
-## Running
+## Reproduce it
 
-Each script's docstring has the full command, including how to run it in the background and stop it. All are resumable.
+Python 3.12 or newer.
 
-| Script | Does |
+    python3.12 -m venv .venv && source .venv/bin/activate
+    pip install -e '.[dev]'
+    python scripts/portfolio_figures.py    # the three result figures, from data in the repo
+
+| In the repo | Where |
 |---|---|
-| `scripts/build_lf_dataset.py` | XFOIL dataset (Phase 1) |
-| `scripts/verify_naca0012.py` | NACA 0012 grid-convergence study vs NASA TMR; `--report` rebuilds the table and figures |
-| `scripts/validate.py` | SU2 vs XFOIL vs experiment; `--report` rebuilds the error table and figures |
-| `scripts/benchmark_su2.py` | SU2 wall-time benchmark |
-| `scripts/run_hf.py` | SU2 dataset from a cases table (Phase 3) |
+| RANS results, all 1,420 points | `data/hf_labels_L3.parquet` |
+| RANS case list | `data/hf_cases_phase3_points.parquet` |
+| Model weights, XFOIL network and fine-tuned model | `models/` |
+| Error tables behind every figure | `docs/figures/phase4/`, `docs/figures/phase5/` |
 
-SU2 runs: keep ranks x jobs <= 9 on the Mac; 1 rank x 9 jobs is the fastest measured setup.
+The raw XFOIL and SU2 output is too large for the repo. To regenerate it, build both solvers ([docs/setup.md](docs/setup.md)) and run the scripts below. The model code also needs PyTorch: `pip install -e '.[mf]'`. Each script's docstring has its full command.
 
-## Interactive demo
+| Step | Script |
+|---|---|
+| XFOIL dataset | `scripts/build_lf_dataset.py` |
+| Mesh study, comparison with experiment | `scripts/verify_naca0012.py`, `scripts/validate.py` |
+| RANS case list, runs, labels | `scripts/make_hf_cases.py`, `scripts/run_hf.py`, `scripts/hf_labels.py` |
+| XFOIL network, tuning, learning curves | `scripts/train_lf.py`, `scripts/tune.py`, `scripts/run_curves.py` |
+| Scores and figures | `scripts/mf_report.py`, `scripts/mf_figures.py`, `scripts/rank_airfoils.py` |
+| Saved weights, demo data | `scripts/save_transfer.py`, `scripts/export_web.py` |
 
-`web/` is a static page: drag an airfoil (or load a NACA code or .dat file), set Re and alpha, and see Cl, Cd and Cm with 95 % bands, next to the XFOIL surrogate and, for the test airfoils, the RANS points. The networks run in the browser, so it needs no server code.
-
-    python -m http.server 8000 -d web     # then open http://localhost:8000
-
-`scripts/save_transfer.py` refits the Phase 4 model and checks it against the saved Phase 4 predictions. `scripts/export_web.py` packs the weights for the page. `node --test tests/web/model.test.mjs` compares the JavaScript with PyTorch.
+Tests: `pytest` for the Python code (the solver tests fail without XFOIL and SU2, the model tests are skipped without PyTorch), `pytest -m slow` for the fine meshes (about 9 min), and `node --test tests/web/model.test.mjs` for the demo.
 
 ## Layout
 
-- `airfoilnet/geometry/`: CST parameterization, NACA and named airfoils, sampling
-- `airfoilnet/lf/`: XFOIL runner and dataset builder
-- `airfoilnet/hf/`: mesh, SU2 runner, pipeline, GCI, validation metrics
-- `data/reference/`: NASA TMR and experimental reference data
+- `airfoilnet/geometry/`: CST shapes, NACA and named airfoils, sampling
+- `airfoilnet/lf/`, `airfoilnet/hf/`: XFOIL and SU2 pipelines, meshing, grid convergence
+- `airfoilnet/mf/`: models, metrics, learning curves
 - `web/`: interactive demo
-- `data/raw/`: run output (git-ignored)
-- `docs/reviews/`: per-phase review docs
+- `docs/reviews/`: detailed write-up of each phase: [XFOIL](docs/reviews/phase1.md), [RANS](docs/reviews/phase2.md), [models](docs/reviews/phase4.md), [ranking](docs/reviews/phase5.md)
