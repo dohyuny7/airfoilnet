@@ -1,4 +1,4 @@
-"""Build the Phase 4 RANS label table (airfoilnet.mf.data label rule) from finished shards. Read-only on the run.
+"""Build the RANS label table (airfoilnet.mf.data label rule) from finished shards. Read-only on the run.
 
     .venv/bin/python scripts/hf_labels.py --hf data/raw/hf_phase3_L3_10k \
         --work data/raw/hf_phase3_L3_10k/work data/raw/hf_phase3_L3/work --out data/raw/hf_labels_L3.parquet

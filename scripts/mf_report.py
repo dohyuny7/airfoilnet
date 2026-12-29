@@ -1,7 +1,7 @@
-"""Score learning-curve predictions (run_curves.py) and the no-RANS baselines, and write the Phase 4 tables.
+"""Score learning-curve predictions (run_curves.py) and the no-RANS baselines, and write the error tables.
 
     .venv/bin/python scripts/mf_report.py --curves data/raw/mf/curves_test --labels data/raw/hf_labels_L3.parquet \
-        --lf data/raw/mf/lf_surrogate.pt --lf-dir data/raw/lf_tripped --out docs/figures/phase4
+        --lf data/raw/mf/lf_surrogate.pt --lf-dir data/raw/lf_tripped --out data/raw/mf/figures
 
 Tables (CSV): errors (model x budget x regime; `pre_stall` = attached + near_stall is the headline), clmax, coverage.
 Values are means over seeds; *_sd is the spread between seeds. Every model is scored on the same usable points; raw

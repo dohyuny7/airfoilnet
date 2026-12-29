@@ -196,7 +196,7 @@ def test_naca0012_alpha0_coarse(tmp_path):
 
 
 @pytest.mark.slow
-def test_cm_sign_matches_xfoil(tmp_path):      # Review Focus 1
+def test_cm_sign_matches_xfoil(tmp_path):
     r = run_case(mesh_L1(tmp_path, "naca4412", 3e6), 3e6, 0.0, tmp_path / "run", ranks=4)
     x = run_polar(load_named("naca4412"), 3e6, np.array([0.0]), "tripped").iloc[0]
     print(r, "xfoil cm", x.cm)
@@ -204,6 +204,6 @@ def test_cm_sign_matches_xfoil(tmp_path):      # Review Focus 1
 
 
 @pytest.mark.slow
-def test_max_iter_status(tmp_path):            # Review Focus 3
+def test_max_iter_status(tmp_path):
     r = run_case(mesh_L1(tmp_path, "naca0012", 6e6), 6e6, 15.0, tmp_path / "run", max_iter=50)
     assert r.status == "max_iter" and not r.converged

@@ -1,6 +1,6 @@
-"""Phase 4 data: RANS label rule, dataset loading with the test lock, model inputs/outputs, budget draws.
+"""RANS label rule, dataset loading with the test lock, model inputs/outputs, budget draws.
 
-Label rule (Dohyun, 2026-12-23 and 2026-12-24; amends spec 7.1): a RANS point is usable if it converged, or if over its
+Label rule: a RANS point is usable if it converged, or if over its
 steadiest WINDOW iterations after the first SKIP, Cl stays within +/-CL_HALF and Cd within +/-CD_HALF. Labels of the
 latter are the window means. Steadiest rather than last, because some runs settle and then start a growing oscillation.
 rule="strict" keeps converged points only.
@@ -21,7 +21,7 @@ SKIP = 2000  # start-up iterations no window may touch
 C = [f"c{k}" for k in range(14)]
 KEY = ["design_id", "re", "alpha"]
 Y = ["cl", "lncd", "cm"]
-FROZEN = Path(__file__).resolve().parents[2] / "configs" / "phase4_frozen.json"
+FROZEN = Path(__file__).resolve().parents[2] / "configs" / "model_settings.json"
 ALPHA_MID, ALPHA_HALF = 7.0, 11.0  # -4..18 deg -> -1..1
 LOGRE_MID, LOGRE_HALF = np.log10(6e6) / 2 + 3, np.log10(6) / 2  # 1e6..6e6 -> -1..1
 
@@ -97,7 +97,7 @@ def load_hf(path: Path, part: Literal["pool", "test"], rule: Literal["flat", "st
     if part not in ("pool", "test"):
         raise ValueError(f"part must be 'pool' or 'test', got {part!r}")
     if part == "test" and not _committed(Path(frozen)):
-        raise TestLocked(f"test rows stay locked until {frozen} is committed (Phase 4 plan)")
+        raise TestLocked(f"test rows stay locked until {frozen} is committed")
     df = pd.read_parquet(path)
     df = df[(df.split == "test") == (part == "test")].reset_index(drop=True)
     ok = df.converged | df.flat if rule == "flat" else df.converged

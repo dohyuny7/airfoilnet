@@ -1,10 +1,10 @@
-"""Phase 5 ranking test from saved Phase 4 predictions: no training, no solver runs.
+"""Airfoil ranking test from saved test predictions: no training, no solver runs.
 
     .venv/bin/python scripts/rank_airfoils.py --points data/raw/mf/report_test_flat/points.parquet \
-        --out docs/figures/phase5
+        --out data/raw/mf/ranking
 
---points: mf_report.py's points.parquet (usable RANS test points with every model's prediction). Rules are fixed in
-docs/superpowers/plans/2026-12-29-phase5-design-demo.md. transfer: each seed is scored alone, then averaged.
+--points: mf_report.py's points.parquet (usable RANS test points with every model's prediction).
+transfer: each seed is scored alone, then averaged.
 Writes polars.csv (J per airfoil, Re and case), ranking.csv, differences.csv, sensitivity.csv and two figures.
 """
 import argparse

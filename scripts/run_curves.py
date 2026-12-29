@@ -1,7 +1,7 @@
 """Learning curves: fit every model on every budget and seed, and save its predictions (scored by mf_report.py).
 
     .venv/bin/python scripts/run_curves.py --labels data/raw/hf_labels_L3.parquet --lf data/raw/mf/lf_surrogate.pt \
-        --hp configs/phase4_frozen.json --out data/raw/mf/curves_test --eval test --device cuda
+        --hp configs/model_settings.json --out data/raw/mf/curves_test --eval test --device cuda
 
 --eval dev holds out --n-dev pool airfoils instead of the test set (development, partial RANS data).
 --eval test needs the committed settings file. Resumable: finished fits are skipped; other inputs are refused.

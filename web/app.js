@@ -213,7 +213,7 @@ function table() {
     h('tbody', {}, ...cells().map(r => h('tr', {}, ...r.map(t => h('td', { textContent: minus(t) }))))));
 }
 
-// ---- accuracy bars (docs/figures/phase4/flat/errors.csv, random airfoils, pre_stall, 100 training airfoils) ----
+// ---- accuracy bars (docs/report.md section 5, before stall, 100 training airfoils) ----
 const BARS = [['This model', 8.5], ['NeuralFoil', 18.3], ['XFOIL', 23.4], ['RANS data only', 29.3]];
 $('bars').append(...BARS.map(([n, v]) => { const i = h('i', { textContent: v }); i.style.setProperty('--w', `${v / 29.3 * 82}%`); return h('div', {}, h('span', { textContent: n }), i); }));
 
@@ -248,20 +248,14 @@ $('copy').addEventListener('click', async () => {
 new ResizeObserver(() => { if (st.c) { drawShape(); render(); } }).observe($('charts'));
 
 // ---- start ----
-async function start(saved) {
+async function start() {
   const get = async p => { const r = await fetch(p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r; };
   try {
     [model, foils] = await Promise.all(['data/model.json', 'data/airfoils.json'].map(p => get(p).then(r => r.json())));
     const group = (label, list) => { const g = h('optgroup', { label }); g.append(...list.map(f => h('option', { value: f.id, textContent: f.name }))); return g; };
     $('foil').append(group('Known airfoils', foils.filter(f => f.named)), group('Random test airfoils', foils.filter(f => !f.named)));
     buildShape();
-    if (saved?.c) {
-      const f = foils.find(q => q.id === saved.foil) ?? null;
-      Object.assign(st, saved, { foil: f });
-      if (f) $('foil').value = f.id; else { $('foil').prepend(h('option', { value: '', textContent: st.name })); $('foil').value = ''; }
-      controls(); drawShape();
-    } else { const f = foils.find(q => q.name === 'NACA 4412'); $('foil').value = f.id; load(f.name, f.c, f); }
-    globalThis.claude?.hot?.snapshot(() => ({ ...st, foil: st.foil?.id ?? null }));
+    const f = foils.find(q => q.name === 'NACA 4412'); $('foil').value = f.id; load(f.name, f.c, f);
 
     const r = await get(`data/${model.weights}`), total = model.bytes, chunks = [];
     let got = 0;
@@ -283,5 +277,4 @@ async function start(saved) {
   } catch (err) { console.error(err); fail(); }
 }
 function fail() { $('load').hidden = false; $('load').textContent = "The model didn't load. Reload the page to try again."; }
-const hot = globalThis.claude?.hot;
-if (hot?.ready) hot.ready(start); else start(hot?.data);
+start();

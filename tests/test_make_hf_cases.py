@@ -1,4 +1,4 @@
-"""Phase 3 cases table: one row per point, so an interrupted run loses only the points in flight."""
+"""RANS cases table: one row per point, so an interrupted run loses only the points in flight."""
 import importlib.util
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""NACA 0012 grid-convergence verification vs NASA TMR SA (Phase 2, Task 6). Resumable.
+"""NACA 0012 grid-convergence verification vs NASA TMR SA. Resumable.
 
     nohup caffeinate -is .venv/bin/python scripts/verify_naca0012.py --pidfile data/raw/verify_naca0012.pid \
         > data/raw/verify_naca0012.log 2>&1 &
@@ -33,7 +33,7 @@ from airfoilnet.lf.dataset import _die, _worker_init, check_meta
 from airfoilnet.reference import load_reference
 
 OUT = Path("data/raw/verify_naca0012")
-FIG = Path("docs/figures/phase2")
+FIG = Path("docs/figures")
 RE, MACH, ALPHAS, LEVELS = 6e6, 0.15, (0.0, 10.0, 15.0), (1, 2, 3, 4)
 SEC_PER_ITER = {1: 0.5, 2: 0.5, 3: 1.0, 4: 2.0}  # timeout budget per iteration, 1 rank, 9 cases sharing the CPU
 log = logging.getLogger("verify")
@@ -95,7 +95,7 @@ def tmr_values(alpha):
     return ref[ref.alpha == alpha]
 
 
-PROD = 3  # production level: provisional, pending the user's sign-off (no level meets the brief's rule)
+PROD = 3  # production level: a trade of bias against run time (no level meets the 1-count rule)
 
 
 def report():
@@ -145,7 +145,7 @@ def report():
     a10 = gt[gt.alpha == 10]
     ok = a10[(a10.cl_vs_extrap_pct.abs() <= 0.5) & (a10.cd_vs_extrap_counts.abs() <= 1)]
     print("Levels meeting the rule:", ", ".join(ok.level) or "NONE.",
-          f"Provisional production level L{PROD}, pending the user's sign-off: Cd bias vs the extrapolation "
+          f"Production level L{PROD}: Cd bias vs the extrapolation "
           + ", ".join(f"{r.cd_vs_extrap_counts:+.1f} counts at alpha {r.alpha:g}"
                       for r in gt[gt.level == f"L{PROD}"].itertuples())
           + "; GCI_fine(Cd) " + ", ".join(f"{r.gci_fine_cd_pct:.2f}% at alpha {r.alpha:g}"

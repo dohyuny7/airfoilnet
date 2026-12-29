@@ -1,9 +1,9 @@
-"""Build the Phase 3 HF cases table (spec 7.4) from the Phase 1 LF designs.
+"""Build the RANS cases table from the XFOIL designs.
 
-    .venv/bin/python scripts/make_hf_cases.py --lf data/raw/lf_tripped --out data/hf_cases_phase3_points.parquet
+    .venv/bin/python scripts/make_hf_cases.py --lf data/raw/lf_tripped --out data/hf_cases.parquet
 
 Training pool: N_TRAIN designs from the LF train+val splits, picked by greedy maximin in standardized CST space
-(space-filling; the stall-concentrated second batch needs a model and comes later). One polar per design at one of
+(space-filling). One polar per design at one of
 its three LF Reynolds numbers (so every HF point has an XFOIL partner at the same Re), 7 alphas stratified over
 -4..18 deg on the LF integer grid.
 Test set: N_TEST designs from the LF test split (same maximin), plus the named airfoils (CST fits), full sweeps of

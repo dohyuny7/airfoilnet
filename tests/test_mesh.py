@@ -89,7 +89,7 @@ def test_sharp_and_blunt_te(tmp_path, coords):
     assert base.any() == (gap > 1e-6)
 
 
-def test_random_designs_mesh_cleanly(tmp_path):  # Review Focus 2
+def test_random_designs_mesh_cleanly(tmp_path):
     for up_lo in sample_designs(30, 7):
         info = build_cmesh(cst_coords(*split(up_lo)), 1e6, 1, tmp_path / "d.su2")
         assert info.min_scaled_jacobian >= 0.1

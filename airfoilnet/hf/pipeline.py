@@ -61,8 +61,7 @@ def provenance() -> dict:
 
 
 def legacy_meta(out_dir: Path, meta: dict) -> dict:
-    """meta, minus any provenance key that out_dir's meta.json predates (template_sha256: Task 6; code_sha256 and
-    su2_version: final-review fix).
+    """meta, minus any provenance key that out_dir's meta.json predates.
 
     Legacy directories resume (with a warning) instead of failing, so runs started before the keys existed can
     finish; those inputs cannot be verified. Any other mismatch still fails in check_meta.
