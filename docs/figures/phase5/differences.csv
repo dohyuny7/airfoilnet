@@ -1,0 +1,9 @@
+case,minus,metric,diff,lo,hi,clear
+cruise,xfoil_raw,wrong_pct,-6.875,-15.313,-1.1531,True
+cruise,xfoil_raw,loss_counts,-0.12541,-0.44943,-0.0065769,True
+cruise,neuralfoil,wrong_pct,-6.875,-15.699,-1.2594,True
+cruise,neuralfoil,loss_counts,-0.15389,-0.52435,-0.0071431,True
+higher_lift,xfoil_raw,wrong_pct,-6.3158,-19.263,2.9851,False
+higher_lift,xfoil_raw,loss_counts,-0.81682,-3.0588,0.061982,False
+higher_lift,neuralfoil,wrong_pct,-6.3158,-17.308,1.9686,False
+higher_lift,neuralfoil,loss_counts,-0.52943,-2.0355,0.059358,False

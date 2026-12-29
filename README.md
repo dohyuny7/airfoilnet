@@ -10,7 +10,8 @@ Train on many cheap XFOIL runs plus a few RANS runs, and predict airfoil Cl, Cd,
 | 2 | SU2 RANS pipeline, verification and validation | Done, awaiting review: [docs/reviews/phase2.md](docs/reviews/phase2.md) |
 | 3 | SU2 high-fidelity dataset (1,420 cases at L3) | Run finished 2026-12-28: 1,053 converged, 367 hit the iteration cap (325 of them steady enough to use) |
 | 4 | Multi-fidelity model comparison | Done, signed off 2026-12-28: [docs/reviews/phase4.md](docs/reviews/phase4.md) |
-| 5+ | Design demo, OpenFOAM cross-check, report | Not started |
+| 5 | Airfoil ranking test on existing RANS | Done, signed off 2026-12-29: [docs/reviews/phase5.md](docs/reviews/phase5.md) |
+| 6 | OpenFOAM cross-check, report | Not started |
 
 ## Results so far
 
@@ -32,6 +33,10 @@ Details: [phase2_validation.md](docs/reviews/phase2_validation.md), [phase2_benc
 **Phase 4, multi-fidelity model.** An XFOIL surrogate fine-tuned on 100 RANS airfoils predicts pre-stall Cd on 20 unseen airfoils with a mean error of 8.5 counts (2.8 %) against our L3 RANS. NeuralFoil: 18.3, raw XFOIL: 23.4, best RANS-only model: 29.3. Its uncertainty bands are wider than needed, and near stall the mean error is still 22 counts.
 
 ![Cd learning curves](docs/figures/phase4/flat/learning_curve_cd.png)
+
+**Phase 5, airfoil ranking.** At cruise lift (Cl 0.4-0.8), the RANS-corrected model puts 1.5 % of unseen airfoil pairs in the wrong drag order, against 8.3 % for both XFOIL and NeuralFoil. The swapped airfoils are nearly tied, so the drag at stake is small. At higher lift (Cl 0.8-1.2) there is no clear difference (7.4 % against 13.7 %). Optimized new shapes were not checked in RANS.
+
+![Pairs ranked wrongly](docs/figures/phase5/wrong_pairs.png)
 
 ## Problem
 RANS CFD is trustworthy but expensive; XFOIL is cheap but wrong near stall and on drag. Design needs thousands of evaluations. Can a model trained on many XFOIL runs plus a small number of RANS runs give RANS-level accuracy at XFOIL cost, and does that change which airfoil a designer picks?
