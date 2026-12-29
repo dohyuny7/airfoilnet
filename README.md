@@ -11,6 +11,7 @@ Train on many cheap XFOIL runs plus a few RANS runs, and predict airfoil Cl, Cd,
 | 3 | SU2 high-fidelity dataset (1,420 cases at L3) | Run finished 2026-12-28: 1,053 converged, 367 hit the iteration cap (325 of them steady enough to use) |
 | 4 | Multi-fidelity model comparison | Done, signed off 2026-12-28: [docs/reviews/phase4.md](docs/reviews/phase4.md) |
 | 5 | Airfoil ranking test on existing RANS | Done, signed off 2026-12-29: [docs/reviews/phase5.md](docs/reviews/phase5.md) |
+| Demo | Interactive airfoil page, [web/](web/) | Built |
 | 6 | OpenFOAM cross-check, report | Not started |
 
 ## Results so far
@@ -69,11 +70,20 @@ Each script's docstring has the full command, including how to run it in the bac
 
 SU2 runs: keep ranks x jobs <= 9 on the Mac; 1 rank x 9 jobs is the fastest measured setup.
 
+## Interactive demo
+
+`web/` is a static page: drag an airfoil (or load a NACA code or .dat file), set Re and alpha, and see Cl, Cd and Cm with 95 % bands, next to the XFOIL surrogate and, for the test airfoils, the RANS points. The networks run in the browser, so it needs no server code.
+
+    python -m http.server 8000 -d web     # then open http://localhost:8000
+
+`scripts/save_transfer.py` refits the Phase 4 model and checks it against the saved Phase 4 predictions. `scripts/export_web.py` packs the weights for the page. `node --test tests/web/model.test.mjs` compares the JavaScript with PyTorch.
+
 ## Layout
 
 - `airfoilnet/geometry/`: CST parameterization, NACA and named airfoils, sampling
 - `airfoilnet/lf/`: XFOIL runner and dataset builder
 - `airfoilnet/hf/`: mesh, SU2 runner, pipeline, GCI, validation metrics
 - `data/reference/`: NASA TMR and experimental reference data
+- `web/`: interactive demo
 - `data/raw/`: run output (git-ignored)
 - `docs/reviews/`: per-phase review docs
