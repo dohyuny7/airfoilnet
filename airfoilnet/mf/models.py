@@ -157,8 +157,8 @@ class TransferNet(_Net):
 
     def save(self, path) -> None:
         """Weights, output scaling and band calibration: all that predict() needs."""
-        torch.save({"shape": self.net.shape, "state": self.net.state_dict(), "shift": self.shift.tolist(),
-                    "scale": self.scale.tolist(), "hp": self.hp,
+        torch.save({"shape": {k: int(v) for k, v in self.net.shape.items()}, "state": self.net.state_dict(),
+                    "shift": self.shift.tolist(), "scale": self.scale.tolist(), "hp": self.hp,
                     "cal": [{"p": c.p.tolist(), "s2": float(c.s2)} for c in self.cal]}, path)
 
     @classmethod
