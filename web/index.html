@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Airfoilnet demo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Drag an airfoil and see its lift, drag and moment curves, predicted by a neural network trained on XFOIL and RANS.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23f6c915'/%3E%3Cpath d='M3 18C5 9 17 10 29 19 18 20 5 23 3 18Z' fill='%2316140f'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<section class="stage" aria-label="Airfoil editor">
+  <header>
+    <h1>Drag the airfoil, watch its polar</h1>
+    <p>A neural network trained on about 8,000 XFOIL airfoils and 100 RANS airfoils predicts lift, drag and moment. It runs in your browser.</p>
+  </header>
+  <div class="pick">
+    <label for="foil">Airfoil</label>
+    <select id="foil"></select>
+    <form id="nacaform"><label for="naca">NACA 4-digit</label><input id="naca" inputmode="numeric" maxlength="4" size="5" placeholder="2412" autocomplete="off"><button>Load</button></form>
+    <button id="undo" disabled>Undo</button>
+    <button id="reset" disabled>Reset shape</button>
+  </div>
+  <div class="draw"><svg id="shape" role="group" aria-label="Airfoil with 14 draggable points"></svg><p id="load" role="status">Loading the model</p></div>
+  <p id="facts"></p>
+  <p id="warn" role="status" hidden></p>
+</section>
+
+<section class="controls band">
+  <div><label for="re">Reynolds number <output id="reout" for="re"></output></label><input type="range" id="re" min="6" max="6.7781" step="0.0001"><div id="chips"></div></div>
+  <div><label for="alpha">Angle of attack <output id="aout" for="alpha"></output></label><input type="range" id="alpha" min="-4" max="18" step="0.5"></div>
+</section>
+
+<section class="band read" aria-label="Prediction at this angle" id="read"></section>
+
+<section class="band">
+  <ul class="legend" id="legend"></ul>
+  <div class="charts" id="charts"></div>
+  <details><summary>Table of these curves</summary>
+    <button id="copy">Copy as CSV</button><span id="copied" role="status"></span>
+    <div class="scroll"><table id="table"></table></div></details>
+  <details><summary>Load your own coordinates</summary>
+    <p>Paste a Selig or Lednicer .dat file, or choose one. The outline is fitted with 14 CST coefficients, so small features are smoothed.</p>
+    <textarea id="dat" rows="6" aria-label="Airfoil coordinates" placeholder="1.0000  0.0013&#10;0.9500  0.0147&#10;..."></textarea>
+    <div class="row"><label class="btn" for="file">Choose a file</label><input type="file" id="file" accept=".dat,.txt,.csv"><button id="fit">Fit and load</button></div>
+    <p id="daterr" role="alert"></p></details>
+</section>
+
+<section class="band proof">
+  <div><h2>Closer to RANS than NeuralFoil, on airfoils it never saw</h2>
+  <p>Mean drag error before stall on 20 random test airfoils, in counts (1 count = 0.0001 in Cd), measured against this project's own fully turbulent RANS. NeuralFoil and XFOIL were not built to match that RANS, which explains part of their gap. The 8.5 averages ten trained copies of the model. This page runs the first one, which scores 8.3.</p></div>
+  <div id="bars"></div>
+</section>
+
+<section class="band how">
+  <div><h2>How it works</h2>
+  <p>A network first learns lift, drag and moment from XFOIL, which is cheap. It is then fine-tuned on 684 RANS points from 100 airfoils, held close to where it started. Fifteen fine-tuned networks vote, and their spread plus their error on held-out airfoils sets the band.</p>
+  <p>"XFOIL-level model" is the same kind of network before it sees any RANS. The gap between the two lines is what the RANS data taught it.</p></div>
+  <div><h2>What to keep in mind</h2>
+  <ul>
+    <li>The target is fully turbulent RANS (SU2, Spalart-Allmaras), not a wind tunnel. Laminar-flow airfoils get no credit for low drag.</li>
+    <li>Near stall the mean drag error is 22 counts, against 1.4 counts well below stall.</li>
+    <li>The bands are wider than they need to be: the 95% band held 97 to 99% of test points.</li>
+    <li>It was trained on airfoils 8 to 18% thick, at Reynolds numbers of 1 to 6 million and angles from -4 to 18 degrees, at Mach 0.15. The page says when a shape leaves that range.</li>
+    <li>Shapes you make here have not been checked in RANS.</li>
+  </ul></div>
+</section>
+</main>
+<footer class="band"><a href="https://github.com/dohyuny7/airfoilnet">Code, data and reports on GitHub</a></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

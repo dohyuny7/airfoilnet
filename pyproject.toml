@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airfoilnet"
+version = "0.1.0"
+description = "Multi-fidelity airfoil aerodynamics: XFOIL + SU2 RANS"
+requires-python = ">=3.12"
+license = {text = "MIT"}
+dependencies = ["numpy", "scipy", "pandas", "pyarrow", "matplotlib", "gmsh>=4.15"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+mf = ["torch>=2.7", "neuralfoil>=0.3.3", "aerosandbox>=4.2.7,<4.3"]  # models; an RTX 50 GPU needs a CUDA >= 12.8 torch wheel
+
+[tool.setuptools.packages.find]
+include = ["airfoilnet*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-m 'not slow'"
+markers = ["slow: L3/L4 meshes and other long tests (run with pytest -m slow)"]

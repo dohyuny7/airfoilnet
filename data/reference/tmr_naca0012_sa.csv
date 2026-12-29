@@ -1,0 +1,7 @@
+re,mach,alpha,cl,cd,cm,source,grid,condition
+6000000,0.15,10,1.091301077,0.01222408822,0.006769599203,tmr_sa_fun3d,N=14689281,fully turbulent; family II finest grid; farfield point vortex BC; 2nd order turb advection; SA-neg
+6000000,0.15,10,1.0909206802,0.012212650036,0.0068494516592,tmr_sa_cfl3d,N=14680064,fully turbulent; family II finest grid; farfield point vortex BC; 1st order turb advection; SA
+6000000,0.15,10,1.091021077,0.01227401922,0.006765769311,tmr_sa_fun3d,N=14689281,fully turbulent; family II finest grid; no point vortex BC; 2nd order turb advection; SA-neg
+6000000,0.15,10,1.0906473415,0.012262311723,0.0068444031113,tmr_sa_cfl3d,N=14680064,fully turbulent; family II finest grid; no point vortex BC; 1st order turb advection; SA
+6000000,0.15,10,1.0908536861,0.012271549926,0.0068042030939,tmr_sa_cfl3d_2ndturb,N=14680064,fully turbulent; family II finest grid; no point vortex BC; 2nd order turb advection; SA
+6000000,0.15,10,1.09102694966,0.0122732529338,0.00676534178399,tmr_sa_tau,N=14689281,fully turbulent; family II finest grid; no point vortex BC; 2nd order turb advection; SA-neg
