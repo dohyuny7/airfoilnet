@@ -263,10 +263,16 @@ async function start(saved) {
     } else { const f = foils.find(q => q.name === 'NACA 4412'); $('foil').value = f.id; load(f.name, f.c, f); }
     globalThis.claude?.hot?.snapshot(() => ({ ...st, foil: st.foil?.id ?? null }));
 
-    const r = await get('data/weights.bin'), total = model.bytes, chunks = [];
+    const r = await get(`data/${model.weights}`), total = model.bytes, chunks = [];
     let got = 0;
     for (const rd = r.body.getReader(); ;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; $('load').textContent = `Loading the model, ${(got / 1e6).toFixed(1)} of ${(total / 1e6).toFixed(1)} MB`; }
-    const buf = await new Blob(chunks).arrayBuffer();
+    let buf = await new Blob(chunks).arrayBuffer();
+    if (model.weights.endsWith('.json')) { // for hosts that refuse .bin files: the same bytes in base64
+      const s = JSON.parse(new TextDecoder().decode(buf)), u = new Uint8Array(s.reduce((n, t) => n + t.length * 0.75, 0));
+      let at = 0;
+      for (const t of s) { const b = atob(t); for (let i = 0; i < b.length; i++) u[at++] = b.charCodeAt(i); }
+      buf = u.buffer.slice(0, at);
+    }
     worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
     worker.onerror = () => fail();
     worker.onmessage = ({ data: d }) => {
